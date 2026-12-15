@@ -1,0 +1,53 @@
+package cz.openkviff.tv
+
+import android.app.Application
+import android.graphics.Bitmap
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.allowHardware
+import coil3.request.bitmapConfig
+import cz.openkviff.tv.api.Auth
+import cz.openkviff.tv.api.Http
+import cz.openkviff.tv.data.ScreenCache
+import cz.openkviff.tv.data.WatchStore
+import okio.Path.Companion.toOkioPath
+
+class App : Application(), SingletonImageLoader.Factory {
+    lateinit var auth: Auth private set
+    lateinit var watch: WatchStore private set
+    lateinit var screens: ScreenCache private set
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        Http.init(cacheDir)
+        auth = Auth(this)
+        watch = WatchStore(this)
+        screens = ScreenCache(this)
+    }
+
+    // Image settings tuned for a slow TV: 16-bit bitmaps (half the memory and upload
+    // bandwidth of ARGB_8888), no cross-fade, a modest memory cache and a disk cache
+    // so posters seen before never hit the network again.
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.client })) }
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("img").toOkioPath())
+                    .maxSizeBytes(80L * 1024 * 1024)
+                    .build()
+            }
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .allowHardware(false)
+            .build()
+
+    companion object {
+        lateinit var instance: App private set
+    }
+}

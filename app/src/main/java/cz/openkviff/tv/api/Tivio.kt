@@ -1,0 +1,236 @@
+package cz.openkviff.tv.api
+
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+
+/**
+ * KVIFF.TV runs on the Tivio platform. This talks to the same public endpoints
+ * the kviff.tv website and the official TV apps use:
+ *  - Tivio cloud functions for screens, rows and playback URLs,
+ *  - Algolia for search and collection contents.
+ */
+object Tivio {
+    const val ORG_ID = "t9MsEI24hFFMzEjOSrNB"
+    const val ORG_PATH = "organizations/$ORG_ID"
+    const val TENANT_ID = "X9MsEI24hFFMzEjOSrNB-oehrc"
+    const val API_KEY = "AIzaSyB02udgMkNLADkLJ_w5YNBMR2VR1WHfusI"
+    private const val FUNCTIONS = "https://europe-west3-tivio-production.cloudfunctions.net"
+    private const val LANGUAGE = "cs"
+
+    private const val ALGOLIA_APP = "OL4UZ1QNHS"
+    private const val ALGOLIA_HOST = "https://ol4uz1qnhs-dsn.algolia.net/1/indexes"
+    // Public, search-only key used by kviff.tv itself.
+    private const val ALGOLIA_KEY =
+        "NTdiZTE4MWI4NGYzYWU0ZGE1ZDVlNWVmZWM2MGFkYWE4NWI2ODNhMTVmMTkxMTg2YWIwMzQwNmQzYzEzMDE2MHJlc3RyaWN0SW5kaWNlcz0lNUIlMjJ2aWRlb3MlMjIlMkMlMjJ2aWRlb3NfY3JlYXRlZF9kZXNjJTIyJTJDJTIydGFncyUyMiUyQyUyMnR2Q2hhbm5lbHMlMjIlNUQ="
+    private const val VISIBLE = "isDraft:false AND isDuplicate:false AND hide:false"
+
+    /** Calls a Firebase "callable" function and returns its `result`. */
+    suspend fun call(name: String, data: JSONObject, idToken: String? = null): Any? {
+        val headers = buildMap { if (idToken != null) put("Authorization", "Bearer $idToken") }
+        val resp = Http.request("$FUNCTIONS/$name", "POST", JSONObject().put("data", data), headers = headers)
+        val json = runCatching { resp.json() }.getOrElse { JSONObject() }
+        json.optJSONObject("error")?.let { err ->
+            val status = err.optString("status", "UNKNOWN")
+            Log.w(TAG, "$name failed: $status ${err.optString("message")}")
+            throw ApiException(status, err.optString("message", "Chyba služby ($status)"), resp.code)
+        }
+        if (!resp.ok) throw ApiException("HTTP_${resp.code}", "Služba vrátila chybu ${resp.code}.", resp.code)
+        return json.opt("result")
+    }
+
+    // ---- Catalog -------------------------------------------------------------------------
+
+    suspend fun rowsRaw(screenId: String, tilesPerRow: Int = 12): JSONObject {
+        val data = JSONObject()
+            .put("organizationId", ORG_ID)
+            .put("screenId", screenId)
+            .put("offset", 0)
+            .put("limit", 30)
+            .put("initialTilesCount", tilesPerRow)
+            .put("organizationLanguage", LANGUAGE)
+        return call("getRowsInScreen3", data) as? JSONObject ?: JSONObject()
+    }
+
+    fun parseRows(result: JSONObject): List<Row> {
+        val items = result.optJSONArray("items") ?: return emptyList()
+        val rows = ArrayList<Row>(items.length())
+        for (i in 0 until items.length()) {
+            val r = items.optJSONObject(i) ?: continue
+            val tilesObj = r.optJSONObject("tiles") ?: continue
+            val tiles = parseTiles(tilesObj.optJSONArray("items"))
+            if (tiles.isEmpty()) continue
+            var title = r.opt("name").localized().orEmpty()
+            if (title.isBlank() || title.equals("Banner", ignoreCase = true)) title = "Doporučujeme"
+            rows += Row(
+                id = r.optString("rowId").ifBlank { r.optString("path") },
+                title = title,
+                tiles = tiles.toMutableList(),
+                next = tilesObj.optJSONObject("nextPageParams"),
+            )
+        }
+        return rows
+    }
+
+    suspend fun moreTiles(next: JSONObject): Page<Tile> {
+        val res = call("getTilesInRow", next) as? JSONObject ?: return Page(emptyList(), null)
+        return Page(parseTiles(res.optJSONArray("items")), res.optJSONObject("nextPageParams"))
+    }
+
+    fun parseTiles(arr: JSONArray?): List<Tile> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Tile>(arr.length())
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let(::parseTile)?.let(out::add)
+        return out
+    }
+
+    private fun parseTile(o: JSONObject): Tile? {
+        val type = when (o.optString("itemType")) {
+            "VIDEO" -> TileType.VIDEO
+            "TAG" -> TileType.TAG
+            else -> return null
+        }
+        val id = o.optString("id").ifBlank { return null }
+        val data = o.optJSONObject("itemSpecificData") ?: JSONObject()
+        val assets = data.optJSONObject("assets")
+        val image = asset(assets, "cover") ?: asset(assets, "tag_landscape_cover")
+            ?: asset(assets, "video_detail") ?: data.optString("cover").takeIf { it.startsWith("http") }
+        val backdrop = asset(assets, "video_detail") ?: asset(assets, "tag_detail") ?: image
+        return Tile(
+            id = id,
+            type = type,
+            title = o.opt("name").localized() ?: "Bez názvu",
+            subtitle = o.opt("sublabel").localized(),
+            description = data.opt("description").localized()?.let(::stripHtml),
+            image = image,
+            backdrop = backdrop,
+            durationMs = data.optLong("duration"),
+            tagPath = if (type == TileType.TAG) {
+                o.optString("path").trim('/').ifBlank { "$ORG_PATH/tags/$id" }
+            } else null,
+        )
+    }
+
+    private fun asset(assets: JSONObject?, name: String): String? {
+        val a = assets?.optJSONObject(name) ?: return null
+        val scale = a.optJSONObject("@1") ?: a.optJSONObject("@2") ?: return null
+        return scale.optString("background").takeIf { it.startsWith("http") }
+    }
+
+    private fun stripHtml(s: String): String =
+        if ('<' !in s) s else s.replace(Regex("<br\\s*/?>|</p>"), "\n").replace(Regex("<[^>]+>"), "").trim()
+
+    /** If a hardcoded screen id stops working, read the current one from the website. */
+    suspend fun screenIdFromWebsite(route: String): String? {
+        val url = if (route.isEmpty()) "https://kviff.tv/" else "https://kviff.tv/screens/$route"
+        val html = Http.request(url).takeIf { it.ok }?.body ?: return null
+        return Regex("\"screenId\":\"(screen-[A-Za-z0-9_-]+)\"").find(html)?.groupValues?.get(1)
+    }
+
+    // ---- Search and collections (Algolia) --------------------------------------------------
+
+    private suspend fun algolia(index: String, body: JSONObject): JSONObject {
+        val resp = Http.request(
+            "$ALGOLIA_HOST/$index/query", "POST", body,
+            headers = mapOf("x-algolia-application-id" to ALGOLIA_APP, "x-algolia-api-key" to ALGOLIA_KEY),
+        )
+        if (!resp.ok) throw ApiException("SEARCH", "Vyhledávání teď nefunguje (${resp.code}).", resp.code)
+        return resp.json()
+    }
+
+    suspend fun search(query: String, page: Int = 0): Page<Tile> {
+        val body = JSONObject()
+            .put("query", query)
+            .put("filters", "organizationPath:$ORG_PATH AND $VISIBLE")
+            .put("page", page)
+            .put("hitsPerPage", 40)
+        return hitsPage(algolia("videos", body), page)
+    }
+
+    suspend fun tagVideos(tagPath: String, page: Int = 0): Page<Tile> {
+        val body = JSONObject()
+            .put("query", "")
+            .put("filters", "tagPaths:\"$tagPath\" AND $VISIBLE")
+            .put("page", page)
+            .put("hitsPerPage", 40)
+        return hitsPage(algolia("videos_created_desc", body), page)
+    }
+
+    private fun hitsPage(res: JSONObject, page: Int): Page<Tile> {
+        val hits = res.optJSONArray("hits") ?: JSONArray()
+        val tiles = (0 until hits.length()).mapNotNull { hits.optJSONObject(it)?.let(::hitToTile) }
+        val more = page + 1 < res.optInt("nbPages", 1)
+        return Page(tiles, if (more) JSONObject().put("page", page + 1) else null)
+    }
+
+    private fun hitToTile(h: JSONObject): Tile? {
+        val id = h.optString("objectID").ifBlank { return null }
+        val assets = h.optJSONObject("assets")
+        val ext = h.optJSONObject("externals")
+        val durationMs = ext?.optDouble("durationSeconds", 0.0)?.takeIf { !it.isNaN() }?.times(1000)?.toLong() ?: 0L
+        val image = asset(assets, "cover") ?: asset(assets, "video_detail")
+        return Tile(
+            id = id,
+            type = TileType.VIDEO,
+            title = h.opt("name").localized() ?: h.optString("defaultName").ifBlank { "Bez názvu" },
+            description = h.opt("description").localized()?.let(::stripHtml),
+            image = image,
+            backdrop = asset(assets, "video_detail") ?: image,
+            durationMs = durationMs,
+        )
+    }
+
+    class Extra(val description: String?, val ageRating: String?, val backdrop: String?)
+
+    /** Extra details for the detail screen. */
+    suspend fun videoExtra(id: String): Extra? {
+        val resp = Http.request(
+            "$ALGOLIA_HOST/videos/${URLEncoder.encode(id, "UTF-8")}",
+            headers = mapOf("x-algolia-application-id" to ALGOLIA_APP, "x-algolia-api-key" to ALGOLIA_KEY),
+        )
+        if (!resp.ok) return null
+        val h = resp.json()
+        return Extra(
+            description = h.opt("description").localized()?.let(::stripHtml),
+            ageRating = h.optString("pgRating").takeIf { it.isNotBlank() && it != "null" },
+            backdrop = asset(h.optJSONObject("assets"), "video_detail"),
+        )
+    }
+
+    // ---- Playback --------------------------------------------------------------------------
+
+    suspend fun source(videoId: String, deviceId: String, idToken: String?): Source {
+        fun cap(enc: String) = JSONObject().put("codec", "h264").put("protocol", "dash").put("encryption", enc)
+        val data = JSONObject()
+            .put("id", videoId)
+            .put("documentType", "video")
+            .put("capabilities", JSONArray().put(cap("widevine")).put(cap("none")))
+            .put("platform", "TV")
+            .put("deviceId", deviceId)
+        val res = call("getSourceUrl", data, idToken) as? JSONObject
+            ?: throw ApiException("EMPTY", "Služba nevrátila adresu videa.")
+        val url = res.optString("url").ifBlank { throw ApiException("EMPTY", "Služba nevrátila adresu videa.") }
+        val drm = findDrm(res)
+        if (drm != null) Log.i(TAG, "Stream uses DRM: ${drm.optString("encryption")} keys=${drm.keys().asSequence().toList()}")
+        val headers = HashMap<String, String>()
+        drm?.optJSONObject("licenseRequestHeaders")?.let { h -> h.keys().forEach { headers[it] = h.optString(it) } }
+        return Source(
+            url = url,
+            drmScheme = drm?.optString("encryption")?.ifBlank { "widevine" },
+            licenseUrl = drm?.optString("licenseUrl")?.takeIf { it.startsWith("http") },
+            licenseHeaders = headers,
+        )
+    }
+
+    /** The DRM block's exact location isn't documented, so look for any object with a licence URL. */
+    private fun findDrm(o: JSONObject, depth: Int = 0): JSONObject? {
+        if (o.has("licenseUrl")) return o
+        if (depth > 3) return null
+        for (k in o.keys()) {
+            val v = o.opt(k)
+            if (v is JSONObject) findDrm(v, depth + 1)?.let { return it }
+        }
+        return null
+    }
+}
