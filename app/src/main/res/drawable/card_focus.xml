@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn as a foreground over the poster: a white frame only when focused.
+     A plain stroke costs nothing per frame, unlike scale/elevation animations. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape>
+            <stroke android:width="3dp" android:color="@color/focus" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

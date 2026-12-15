@@ -1,0 +1,10 @@
+# Ahead-of-time compile the whole app (it is small) so the TV doesn't spend its
+# first minutes interpreting/JIT-compiling list and player code.
+HSPLcz/openkviff/tv/**->**(**)**
+Lcz/openkviff/tv/**;
+HSPLandroidx/recyclerview/widget/**->**(**)**
+Landroidx/recyclerview/widget/**;
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
+HSPLokhttp3/**->**(**)**
+Lokhttp3/**;
