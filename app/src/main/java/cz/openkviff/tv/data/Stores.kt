@@ -57,6 +57,16 @@ class WatchStore(context: Context) {
     }
 }
 
+/** Small on-device preferences. */
+class AppSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    /** Simpler look: no large picture at the top and no wide banners, for the smoothest browsing. */
+    var simpleLook: Boolean
+        get() = prefs.getBoolean("simpleLook", false)
+        set(v) { prefs.edit().putBoolean("simpleLook", v).apply() }
+}
+
 /** Local "Chci vidět" list: films saved for later, newest first. */
 class WantStore(context: Context) {
     private val prefs = context.getSharedPreferences("want", Context.MODE_PRIVATE)

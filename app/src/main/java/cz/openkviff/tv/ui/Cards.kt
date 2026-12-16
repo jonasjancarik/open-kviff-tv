@@ -226,12 +226,13 @@ class AlignedLayoutManager(ctx: Context, private val offsetPx: Int, private val 
     override fun requestChildRectangleOnScreen(
         parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean,
     ): Boolean {
+        // Offsets are from the top of the screen; the first item rests below the list's padding.
         val target = when {
-            getPosition(child) == 0 -> 0
+            getPosition(child) == 0 -> parent.paddingTop
             getItemViewType(child) == RowKind.BANNERS.ordinal -> bannerOffsetPx
             else -> offsetPx
         }
-        val dy = getDecoratedTop(child) - parent.paddingTop - target
+        val dy = getDecoratedTop(child) - target
         if (dy == 0) return false
         // Holding the D-pad queues many moves; jump instead of stacking smooth scrolls.
         if (immediate || parent.scrollState != RecyclerView.SCROLL_STATE_IDLE) parent.scrollBy(0, dy)
@@ -299,14 +300,21 @@ class RowsAdapter(
     private val scrollState = HashMap<String, Pair<Int, Int>>()
     private val bannerPool = RecyclerView.RecycledViewPool()
 
-    fun submit(list: List<Row>) {
+    /** Draw the large picture and banners as ordinary rows of cards (the simpler look). */
+    var simple = false
+        private set
+
+    fun submit(list: List<Row>, simple: Boolean = this.simple) {
         rows = list
+        this.simple = simple
         notifyDataSetChanged()
     }
 
+    fun kindOf(row: Row?): RowKind? = row?.let { if (simple) RowKind.ROW else it.kind }
+
     override fun getItemCount() = rows.size
 
-    override fun getItemViewType(position: Int) = rows[position].kind.ordinal
+    override fun getItemViewType(position: Int) = kindOf(rows[position])!!.ordinal
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val ctx = parent.context

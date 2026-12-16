@@ -189,6 +189,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        val simple = app.settings.simpleLook
+        if (simple != rowsAdapter.simple) {
+            // The look was changed on the account screen: redraw the catalog from the top.
+            rowsAdapter.submit(rowsAdapter.rows, simple)
+            rowsView.setPadding(0, if (simple) dp(48) else 0, 0, rowsView.paddingBottom)
+            rowsView.scrollToPosition(0)
+            syncBackdrop()
+            if (!sidebar.hasFocus()) focusContent()
+        }
         refreshLocalRows()
     }
 
@@ -262,7 +271,10 @@ class MainActivity : ComponentActivity() {
         } else {
             gridView.visibility = View.GONE
             rowsView.visibility = View.VISIBLE
-            rowsAdapter.submit(if (s === home) withLocalRows(rows) else rows)
+            val simple = app.settings.simpleLook
+            // Without the large picture, the first row needs room above it.
+            rowsView.setPadding(0, if (simple) dp(48) else 0, 0, rowsView.paddingBottom)
+            rowsAdapter.submit(if (s === home) withLocalRows(rows) else rows, simple)
             rowsView.scrollToPosition(0)
         }
         syncBackdrop()
@@ -336,7 +348,7 @@ class MainActivity : ComponentActivity() {
     private fun syncBackdrop() {
         val top = (rowsView.layoutManager as LinearLayoutManager).findViewByPosition(0)
         val show = heroReady && rowsView.visibility == View.VISIBLE && top != null &&
-            rowsAdapter.rows.firstOrNull()?.kind == RowKind.HERO && top.top > -dp(HERO_H) / 2
+            rowsAdapter.kindOf(rowsAdapter.rows.firstOrNull()) == RowKind.HERO && top.top > -dp(HERO_H) / 2
         if (show) {
             backdrop.translationY = top!!.top.toFloat()
             backdrop.visibility = View.VISIBLE
