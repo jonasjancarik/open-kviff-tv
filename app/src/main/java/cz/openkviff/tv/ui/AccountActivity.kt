@@ -32,6 +32,8 @@ class AccountActivity : ComponentActivity() {
     private lateinit var qr: ImageView
     private lateinit var primary: Button
     private lateinit var secondary: Button
+    private lateinit var update: Button
+    private val app get() = application as App
     private var pairing: Job? = null
     private var invite: Auth.Invite? = null
 
@@ -44,13 +46,55 @@ class AccountActivity : ComponentActivity() {
         qr = findViewById(R.id.qr)
         primary = findViewById(R.id.primary)
         secondary = findViewById(R.id.secondary)
+        update = findViewById(R.id.update)
+        findViewById<TextView>(R.id.version).text = "Open KVIFF ${app.updates.currentVersion}"
         render()
+        // Uses the answer from the last day if there is one, so opening this screen costs nothing.
+        lifecycleScope.launch { app.updates.check(); showUpdate() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        UpdateFlow.resume(this)
+    }
+
+    private fun showUpdate() {
+        val r = app.updates.available
+        update.visibility = if (r != null && pairing?.isActive != true) View.VISIBLE else View.GONE
+        if (r == null) return
+        update.text = "Nainstalovat verzi ${r.version}"
+        update.setOnClickListener { UpdateFlow.offer(this, r, fromHome = false) }
+    }
+
+    /** With more than one profile on the account, the viewer picks whose lists the TV shows. */
+    private fun showProfiles() {
+        val box = findViewById<View>(R.id.profiles)
+        val list = app.accountLists.profiles
+        if (!auth.signedIn || list.size < 2 || pairing?.isActive == true) { box.visibility = View.GONE; return }
+        val row = findViewById<android.widget.LinearLayout>(R.id.profileButtons)
+        row.removeAllViews()
+        val chosen = auth.profileId ?: list.first().id
+        list.forEach { p ->
+            row.addView(TextView(this, null, 0, R.style.TvTab).apply {
+                text = p.name
+                isSelected = p.id == chosen
+                setOnClickListener {
+                    if (p.id == auth.profileId) return@setOnClickListener
+                    lifecycleScope.launch { app.accountLists.switchProfile(p.id); showProfiles() }
+                    auth.profileId = p.id
+                    showProfiles()
+                }
+            }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        }
+        box.visibility = View.VISIBLE
     }
 
     private fun render() {
         code.visibility = View.GONE
         qr.visibility = View.GONE
         secondary.visibility = View.GONE
+        showUpdate()
+        showProfiles()
         if (auth.signedIn) {
             heading.text = "Jste přihlášeni"
             body.text = listOfNotNull(auth.name, auth.email).joinToString("\n").ifBlank { "Účet KVIFF.TV" } +
@@ -61,7 +105,7 @@ class AccountActivity : ComponentActivity() {
             secondary.visibility = View.VISIBLE
             secondary.setOnClickListener {
                 // The lists now belong to the account, so they leave the TV with it.
-                auth.signOut(); (application as App).want.clear(); (application as App).watch.clear(); render()
+                auth.signOut(); app.accountLists.forget(); app.want.clear(); app.watch.clear(); render()
             }
         } else {
             heading.text = "Přihlášení k účtu KVIFF.TV"
@@ -78,6 +122,7 @@ class AccountActivity : ComponentActivity() {
         pairing?.cancel()
         primary.text = "Zrušit"
         primary.setOnClickListener { stopPairing(); render() }
+        update.visibility = View.GONE
         heading.text = "Propojení televize s účtem"
         body.text = "Připravuji kód…"
         pairing = lifecycleScope.launch {

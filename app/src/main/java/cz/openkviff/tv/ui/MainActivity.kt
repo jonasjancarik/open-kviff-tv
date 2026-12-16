@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import coil3.load
 import coil3.request.crossfade
 import coil3.request.transformations
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -29,6 +30,7 @@ import cz.openkviff.tv.api.TAG
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.Tivio
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -120,7 +122,8 @@ class MainActivity : ComponentActivity() {
 
         val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 40) }
         rowsAdapter = RowsAdapter(pool, { row, done -> loadMoreTiles(row, done) },
-            onClick = { openTile(this, it) }, onPlay = { playTile(this, it) }, onHero = ::showHero)
+            onClick = { openTile(this, it) }, onPlay = { playTile(this, it) }, onHero = ::showHero,
+            onLongClick = { showCardMenu(this, it) { refreshLocalRows() } })
         rowsView.layoutManager = AlignedLayoutManager(this, dp(63), dp(40)).apply { initialPrefetchItemCount = 2 }
         rowsView.adapter = rowsAdapter
         rowsView.setHasFixedSize(true)
@@ -132,7 +135,7 @@ class MainActivity : ComponentActivity() {
 
         gridAdapter = CardAdapter(onNearEnd = {
             gridRow?.let { r -> loadMoreTiles(r) { old, added -> if (gridRow === r) gridAdapter.appended(old, added) } }
-        }, bottomDp = GRID_ROW_GAP) { openTile(this, it) }
+        }, bottomDp = GRID_ROW_GAP, onLongClick = { showCardMenu(this, it) { refreshLocalRows() } }) { openTile(this, it) }
         gridView.layoutManager = AlignedGridLayoutManager(this, 4, 0)
         gridView.adapter = gridAdapter
         gridView.setHasFixedSize(true)
@@ -141,6 +144,7 @@ class MainActivity : ComponentActivity() {
 
         buildMenu()
         select(home)
+        offerUpdateLater()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -152,6 +156,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    /**
+     * Looks for a new version well after the catalog is up (at most once a day, one small
+     * request), and offers it only while the home screen is in front.
+     */
+    private fun offerUpdateLater() = lifecycleScope.launch {
+        delay(10_000)
+        val r = app.updates.check() ?: return@launch
+        if (app.updates.shouldOffer(r) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            UpdateFlow.offer(this@MainActivity, r, fromHome = true)
+        }
     }
 
     private val keyLimiter = KeyRepeatLimiter()
@@ -189,6 +205,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        UpdateFlow.resume(this)
         refreshLocalRows()
         if (app.auth.signedIn) lifecycleScope.launch {
             if (app.accountLists.pull()) refreshLocalRows()

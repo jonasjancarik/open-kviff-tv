@@ -15,6 +15,7 @@ import cz.openkviff.tv.api.Auth
 import cz.openkviff.tv.api.Http
 import cz.openkviff.tv.data.AccountLists
 import cz.openkviff.tv.data.ScreenCache
+import cz.openkviff.tv.data.Updates
 import cz.openkviff.tv.data.WantStore
 import cz.openkviff.tv.data.WatchStore
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -27,6 +28,7 @@ class App : Application(), SingletonImageLoader.Factory {
     lateinit var want: WantStore private set
     lateinit var screens: ScreenCache private set
     lateinit var accountLists: AccountLists private set
+    lateinit var updates: Updates private set
 
     override fun onCreate() {
         super.onCreate()
@@ -37,6 +39,7 @@ class App : Application(), SingletonImageLoader.Factory {
         want = WantStore(this)
         screens = ScreenCache(this)
         accountLists = AccountLists(this)
+        updates = Updates(this)
     }
 
     // Image settings tuned for a slow TV: 16-bit bitmaps (half the memory and upload

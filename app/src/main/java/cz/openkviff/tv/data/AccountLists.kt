@@ -36,9 +36,26 @@ class AccountLists(private val app: App) {
     private val recentPosition = HashMap<String, Pair<Triple<Tile, Long, Long>, Long>>()
     private fun fresh(at: Long) = android.os.SystemClock.elapsedRealtime() - at < 5 * 60_000
 
-    /** Profiles of the account, as of the last [pull]. */
-    var profiles: List<Profile> = emptyList()
+    /** Profiles of the account, as of the last [pull] (kept, so the account screen has them at once). */
+    var profiles: List<Profile> = runCatching {
+        val a = JSONArray(prefs.getString("profiles", "[]"))
+        List(a.length()) { a.getJSONObject(it).let { p -> Profile(p.getString("id"), p.getString("name")) } }
+    }.getOrDefault(emptyList())
         private set
+
+    /** Forgets the account's profiles on sign-out. */
+    fun forget() {
+        profiles = emptyList()
+        prefs.edit().remove("profiles").apply()
+    }
+
+    /** Switches to another profile of the account: its own lists replace the ones on the TV. */
+    suspend fun switchProfile(id: String) {
+        app.auth.profileId = id
+        app.want.clear()
+        app.watch.clear()
+        pull()
+    }
 
     /** Reads both lists from the account into the on-device lists. Returns true if anything changed. */
     suspend fun pull(): Boolean = mutex.withLock {
@@ -60,8 +77,10 @@ class AccountLists(private val app: App) {
             val id = p.optString("id").ifBlank { return@mapNotNull null }
             Profile(id, p.optString("name").ifBlank { "Profil" })
         }
+        prefs.edit().putString("profiles", JSONArray(profiles.map { JSONObject().put("id", it.id).put("name", it.name) }).toString()).apply()
+        // Until the viewer picks one on the account screen, the first profile (the account's own).
         val profile = app.auth.profileId?.takeIf { id -> profiles.any { it.id == id } }
-            ?: profiles.singleOrNull()?.id
+            ?: profiles.firstOrNull()?.id
         app.auth.profileId = profile
         fun mine(e: JSONObject) = profile == null || e.optString("profileId").ifBlank { null } == profile
 

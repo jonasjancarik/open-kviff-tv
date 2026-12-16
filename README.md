@@ -8,14 +8,17 @@ Aplikace s KVIFF.TV nijak nesouvisí a nepoužívá jeho logo. Používá stejn�
 
 - Vzhled podle oficiální aplikace: menu s ikonami po levé straně, velký obraz s tlačítkem Přehrát nahoře na domovské obrazovce, řádky plakátů, široké bannery mezi řádky a detail filmu jako panel uprostřed obrazovky.
 - Katalog: Domů, Filmy, Kolekce, Děti, Videa. Řádky i mřížky se načítají postupně.
-- Detail filmu s popisem, žánrem, rokem, délkou a věkovou hranicí. Pod ním jsou záložky „Podobné“ (výběr redakce, jinak filmy se stejnými štítky) a „Bonusy“ (trailer a doprovodná videa).
+- Detail filmu s popisem, žánrem, rokem, délkou a věkovou hranicí. Pod ním jsou záložky „Podobné“ (výběr redakce, jinak filmy se stejnými štítky), „Herci“ (každý herec otevře své filmy) a „Bonusy“ (trailer a doprovodná videa). Herci se načtou až po přechodu na jejich záložku.
 - Seznam „Chci vidět“: film si uložíte v detailu a najdete ho na domovské obrazovce. Po přihlášení je to stejný seznam jako na kviff.tv a v oficiálních aplikacích, bez přihlášení se ukládá jen v televizi.
 - Hledání. Filmy jsou ve výsledcích před ostatními videi, protože ukázka nebo záznam z festivalu se často jmenuje stejně jako film. U ostatních videí je v detailu napsáno „Video“.
 - Přehrávání DASH (H.264) s hardwarovým dekodérem a adaptivní kvalitou do 1080p. Filmy z předplatného jdou přes Widevine.
 - Řádek „Rozkoukané“: aplikace si pamatuje, kde jste skončili. Po přihlášení se pozice ukládá do účtu, takže film můžete dokoukat i na webu nebo v telefonu a naopak.
+- Podržením OK na plakátu se otevře nabídka: odebrat z „Rozkoukaných“ a přidat do „Chci vidět“ nebo z něj odebrat. Odebrání z „Rozkoukaných“ platí jen v této televizi, protože KVIFF.TV neumí položku z historie účtu smazat. Když video pustíte znovu, vrátí se do řádku.
+- Když film doběhne do konce, přehrávač se zavře a výběr skočí na záložky pod filmem, takže podobné filmy jsou o krok dál.
 - Přetáčení šipkami vlevo/vpravo. Při podržení se krok po zhruba dvou sekundách zvětší na 30 s a po pěti na 60 s. Posuvník v ovládání skáče po 10 s.
 - Titulky. Aplikace si pamatuje poslední volbu.
-- Přihlášení kódem: Účet → Získat přihlašovací kód, pak kód zadáte na https://kviff.tv/pair.
+- Přihlášení kódem: Účet → Získat přihlašovací kód, pak kód zadáte na https://kviff.tv/pair. Má-li účet víc profilů, vyberete na stejné obrazovce, kdo se dívá.
+- Aktualizace: nejvýš jednou denně, deset sekund po startu, se aplikace podívá na nejnovější vydání na GitHubu a nabídne ho. Stahuje se až po potvrzení a soubor se před instalací porovná s kontrolním součtem vydání. Poprvé je potřeba v televizi povolit, aby Open KVIFF smělo instalovat aplikace. Odmítnutou verzi už sama nenabízí, nainstalovat jde z obrazovky Účet.
 
 ## Výkon
 
@@ -74,6 +77,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 Release se podepisuje debug klíčem, dokud v kořeni neleží `keystore.properties` s klíči `storeFile`, `storePassword`, `keyAlias` a `keyPassword`.
 
+Hotové APK jsou ve [vydáních na GitHubu](https://github.com/jonasjancarik/open-kviff-tv/releases). Android přijme aktualizaci jen podepsanou stejným klíčem jako nainstalovaná aplikace, takže aplikaci sestavenou vlastním klíčem aktualizujte vlastními sestaveními. Nové vydání potřebuje vyšší `versionName` (a `versionCode`) v `app/build.gradle.kts` a jako přílohu jeden soubor `.apk`.
+
 ## Jak funguje rozhraní KVIFF.TV
 
 Staré API `kviff.tv/api/*`, které používal Kodi doplněk, už neexistuje. Web dnes běží na platformě Tivio (Firebase projekt `tivio-production`).
@@ -86,10 +91,11 @@ Staré API `kviff.tv/api/*`, které používal Kodi doplněk, už neexistuje. We
 | Obsah kolekce | Algolia, index `videos_created_desc`, filtr `tagPaths` |
 | Adresa streamu | callable `getSourceUrl` (`platform: "TV"`, DASH + Widevine) |
 | Přihlášení | dokument v kolekci `invites` (Firestore), po spárování `signInWithCustomToken` |
+| Herci | Algolia, index `tags`, hromadné čtení štítků filmu (`*/objects`); herci mají typ `globalTagTypes/o3bkScX5GkTONI4AOC3J` (`actor`) |
 | Detail filmu | dokument `videos/<id>` (Firestore, stačí API klíč): `year`, `sublabel` (žánr), `pgRating`, délka v `profiles`, propojená videa v `linkedVideos` (`TRAILER`, `RECOMMENDED`, `BONUS`) |
 | Chci vidět a Rozkoukané | čtení dokumentu `users/<tivioUserId>` (ID je v tokenu), pole `favorites` a `watchHistory`; zápis přes callable `updateFavorites` a `addWatchPosition` |
 
-Seznamy v účtu jsou rozdělené podle profilů. Aplikace používá jediný profil účtu; když jich má účet víc, zobrazí položky všech profilů a nové ukládá bez profilu. Při prvním přihlášení nahraje do účtu i to, co si televize pamatovala z doby bez přihlášení. Po odhlášení oba seznamy z televize smaže.
+Seznamy v účtu jsou rozdělené podle profilů. Aplikace používá profil vybraný na obrazovce Účet, dokud ho nikdo nevybere, tak první profil účtu. Při prvním přihlášení nahraje do účtu i to, co si televize pamatovala z doby bez přihlášení. Po odhlášení oba seznamy z televize smaže.
 
 Katalog, hledání a videa zdarma fungují bez přihlášení. U filmů z předplatného vrací `getSourceUrl` bez přihlášení `UNAUTHENTICATED`, takže aplikace nabídne přihlášení.
 
@@ -99,7 +105,7 @@ Kód rozhraní je v `app/src/main/java/cz/openkviff/tv/api/`.
 
 ## Co zatím není ověřené
 
-- Účet s několika profily: výběr profilu aplikace zatím nemá a vyzkoušená byla jen varianta s jedním profilem.
+- Účet s několika profily: výběr profilu je hotový, ale vyzkoušený byl jen účet s jedním profilem.
 
 ## Licence
 
