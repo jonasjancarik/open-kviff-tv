@@ -14,6 +14,26 @@ class WatchStore(context: Context) {
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
     private var cache: MutableList<JSONObject>? = null
 
+    // Videos taken off the list on this TV. The account keeps its history (it has no way to
+    // remove an entry), so they are filtered out here until the video is played again.
+    private val hidden: MutableList<String> by lazy {
+        runCatching { JSONArray(prefs.getString("hidden", "[]")) }.getOrElse { JSONArray() }
+            .let { a -> MutableList(a.length()) { a.optString(it) } }
+    }
+
+    private fun saveHidden() {
+        while (hidden.size > 100) hidden.removeAt(0)
+        prefs.edit().putString("hidden", JSONArray(hidden).toString()).apply()
+    }
+
+    /** Takes a video off "Rozkoukané" on this TV. */
+    fun hide(id: String) {
+        val list = load()
+        list.removeAll { it.optString("id") == id }
+        save(list)
+        if (id !in hidden) { hidden.add(id); saveHidden() }
+    }
+
     private fun load(): MutableList<JSONObject> {
         cache?.let { return it }
         val arr = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrElse { JSONArray() }
@@ -27,6 +47,7 @@ class WatchStore(context: Context) {
     fun position(id: String): Long = load().firstOrNull { it.optString("id") == id }?.optLong("pos") ?: 0L
 
     fun update(tile: Tile, positionMs: Long, durationMs: Long) {
+        if (hidden.remove(tile.id)) saveHidden()
         val list = load()
         list.removeAll { it.optString("id") == tile.id }
         val finished = durationMs > 0 && positionMs > durationMs * 0.95
@@ -48,7 +69,7 @@ class WatchStore(context: Context) {
 
     /** Replaces the whole list, newest first: (card, position, duration) in milliseconds. */
     fun replace(items: List<Triple<Tile, Long, Long>>) {
-        val list = items.take(20).map { (t, pos, dur) ->
+        val list = items.filter { it.first.id !in hidden }.take(20).map { (t, pos, dur) ->
             JSONObject()
                 .put("id", t.id).put("title", t.title).put("subtitle", t.subtitle ?: "")
                 .put("image", t.image ?: "").put("backdrop", t.backdrop ?: "")

@@ -51,6 +51,25 @@ fun openTile(ctx: Context, tile: Tile) {
     ctx.startActivity(tile.putInto(Intent(ctx, cls)))
 }
 
+/**
+ * What holding OK on a film offers: take it off "Rozkoukané" (on this TV) and add it to or
+ * remove it from "Chci vidět". [changed] redraws the lists afterwards.
+ */
+fun showCardMenu(activity: android.app.Activity, tile: Tile, changed: () -> Unit) {
+    if (tile.type == TileType.TAG) return
+    val app = activity.application as cz.openkviff.tv.App
+    val d = TvDialog(activity, tile.title, stacked = true)
+    if (app.watch.position(tile.id) > 0) {
+        d.button("Odebrat z Rozkoukaných") { app.watch.hide(tile.id); changed() }
+    }
+    val wanted = app.want.contains(tile.id)
+    d.button(if (wanted) "Odebrat z Chci vidět" else "Přidat do Chci vidět") {
+        app.accountLists.setWant(tile, app.want.toggle(tile)); changed()
+    }
+    d.button("Zpět")
+    d.show()
+}
+
 fun playTile(ctx: Context, tile: Tile) {
     if (tile.type == TileType.TAG) return openTile(ctx, tile)
     ctx.startActivity(tile.putInto(Intent(ctx, PlayerActivity::class.java)).putExtra("resume", true))
@@ -208,11 +227,14 @@ class CardAdapter(
     onNearEnd: (() -> Unit)? = null,
     /** Space under each card's title; grids need it, rows have their own. */
     private val bottomDp: Int = 0,
+    /** Holding OK on a card; the same handler for every list, since cards move between them. */
+    private val onLongClick: ((Tile) -> Unit)? = null,
     private val onClick: (Tile) -> Unit,
 ) : TileAdapter<CardHolder>(onNearEnd) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CardHolder =
         CardHolder.create(parent.context, bottomDp = bottomDp).also { h ->
             h.root.setOnClickListener { h.tile?.let(onClick) }
+            if (onLongClick != null) h.root.setOnLongClickListener { h.tile?.let(onLongClick); true }
         }
 
     override fun onBindViewHolder(holder: CardHolder, position: Int) {
@@ -303,6 +325,7 @@ class RowsAdapter(
     private val onPlay: (Tile) -> Unit,
     /** Called with the large picture's film whenever it is shown, so the screen can draw its backdrop. */
     private val onHero: (Tile) -> Unit,
+    private val onLongClick: ((Tile) -> Unit)? = null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     var rows: List<Row> = emptyList()
         private set
@@ -355,7 +378,7 @@ class RowsAdapter(
                 loadMore(r) { old, added -> if (holder.row === r) holder.adapter.appended(old, added) }
             }
         }
-        holder.adapter = if (banners) BannerAdapter(more, onPlay) else CardAdapter(more, onClick = onClick)
+        holder.adapter = if (banners) BannerAdapter(more, onPlay) else CardAdapter(more, onLongClick = onLongClick, onClick = onClick)
         list.adapter = holder.adapter
         return holder
     }

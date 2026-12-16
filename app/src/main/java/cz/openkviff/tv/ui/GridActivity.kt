@@ -46,7 +46,8 @@ open class GridActivity : ComponentActivity() {
         grid = findViewById(R.id.grid)
         loading = findViewById(R.id.loading)
         status = findViewById(R.id.status)
-        adapter = CardAdapter(onNearEnd = { loadNext() }, bottomDp = GRID_ROW_GAP) { openTile(this, it) }
+        adapter = CardAdapter(onNearEnd = { loadNext() }, bottomDp = GRID_ROW_GAP,
+            onLongClick = { showCardMenu(this, it) {} }) { openTile(this, it) }
         grid.layoutManager = AlignedGridLayoutManager(this, 4, 0)
         grid.adapter = adapter
         grid.setHasFixedSize(true)
