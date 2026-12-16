@@ -2,7 +2,7 @@
 
 Neoficiální, lehká aplikace KVIFF.TV pro Android TV. Je psaná tak, aby plynule běžela i na pomalých televizích s Androidem 8 (ladila se na Philips TPM171E: MediaTek MT5891, 1,8 GB RAM).
 
-Aplikace s KVIFF.TV nijak nesouvisí a nepoužívá jeho logo. Používá stejné veřejné rozhraní jako web kviff.tv.
+Používá stejné veřejné rozhraní jako web kviff.tv.
 
 ## Co umí
 
