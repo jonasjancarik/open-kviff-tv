@@ -163,9 +163,15 @@ object Tivio {
         return hitsPage(algolia("videos_created_desc", body), page)
     }
 
+    /**
+     * Films come first, as on kviff.tv. A film and its festival clip or trailer often share a title,
+     * so without this the short clip can be the first result.
+     */
     private fun hitsPage(res: JSONObject, page: Int): Page<Tile> {
         val hits = res.optJSONArray("hits") ?: JSONArray()
-        val tiles = (0 until hits.length()).mapNotNull { hits.optJSONObject(it)?.let(::hitToTile) }
+        val tiles = (0 until hits.length()).mapNotNull { hits.optJSONObject(it) }
+            .sortedBy { !isFilm(it) }
+            .mapNotNull(::hitToTile)
         val more = page + 1 < res.optInt("nbPages", 1)
         return Page(tiles, if (more) JSONObject().put("page", page + 1) else null)
     }
@@ -184,8 +190,13 @@ object Tivio {
             image = image,
             backdrop = asset(assets, "video_detail") ?: image,
             durationMs = durationMs,
+            subtitle = if (isFilm(h)) null else "Video",
         )
     }
+
+    /** Films carry a ČSFD id; festival clips, trailers, talks and ceremonies don't. */
+    private fun isFilm(h: JSONObject): Boolean =
+        h.optJSONObject("externals")?.let { !it.isNull("csfdId") && it.optString("csfdId").isNotBlank() } == true
 
     class Extra(val description: String?, val ageRating: String?, val backdrop: String?, val tagPaths: List<String>)
 
