@@ -2,11 +2,20 @@ package cz.openkviff.tv.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
-import coil3.asImage
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -16,6 +25,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil3.asImage
 import coil3.dispose
 import coil3.load
 import coil3.request.crossfade
@@ -26,6 +36,8 @@ import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.TileType
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+const val CARD_RADIUS = 6
 
 const val CARD_W = 200
 const val CARD_IMG_H = 113
@@ -55,9 +67,12 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
             }
             val box = FrameLayout(ctx).apply {
                 isDuplicateParentStateEnabled = true
-                // No rounded clipping and no background under the poster: on this TV's GPU,
-                // clipping each card to a rounded outline was the main cause of dropped frames.
-                foreground = ContextCompat.getDrawable(ctx, R.drawable.card_focus)
+                // Rounded corners come from a mask painted over the poster, not from clipping:
+                // the mask is four tiny shared bitmaps and costs nothing measurable per frame.
+                foreground = LayerDrawable(arrayOf(
+                    CornerMask(ctx, ctx.dp(CARD_RADIUS)),
+                    ContextCompat.getDrawable(ctx, R.drawable.card_focus),
+                ))
             }
             val image = ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -99,13 +114,57 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
             image.load(t.image) {
                 placeholder(surface(ctx).asImage())
                 error(surface(ctx).asImage())
+                // Decode straight to the card size: about half the pixels of the source,
+                // so less to decode and upload while the list is moving.
                 size(ctx.dp(CARD_W), ctx.dp(CARD_IMG_H))
-                precision(Precision.INEXACT)
+                precision(Precision.EXACT)
                 crossfade(false)
             }
         } else {
             image.dispose()
             image.setImageDrawable(surface(ctx))
+        }
+    }
+}
+
+/** Paints the four corners in the page colour, so a square poster looks rounded.
+ *  Four tiny bitmaps shared by every card: drawing them costs almost nothing. */
+class CornerMask(ctx: Context, private val r: Int) : Drawable() {
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val corners = cornerBitmaps(r, ContextCompat.getColor(ctx, R.color.bg))
+    override fun draw(c: Canvas) {
+        val b = bounds
+        c.drawBitmap(corners[0], b.left.toFloat(), b.top.toFloat(), paint)
+        c.drawBitmap(corners[1], (b.right - r).toFloat(), b.top.toFloat(), paint)
+        c.drawBitmap(corners[2], b.left.toFloat(), (b.bottom - r).toFloat(), paint)
+        c.drawBitmap(corners[3], (b.right - r).toFloat(), (b.bottom - r).toFloat(), paint)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+
+    companion object {
+        private var cache: Pair<Int, Array<Bitmap>>? = null
+        fun cornerBitmaps(r: Int, color: Int): Array<Bitmap> {
+            cache?.let { if (it.first == r) return it.second }
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            val out = Array(4) { i ->
+                Bitmap.createBitmap(r, r, Bitmap.Config.ARGB_8888).also { bmp ->
+                    val c = Canvas(bmp)
+                    // Corner i: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
+                    val cx = if (i % 2 == 0) r.toFloat() else 0f
+                    val cy = if (i < 2) r.toFloat() else 0f
+                    val path = Path().apply {
+                        addRect(0f, 0f, r.toFloat(), r.toFloat(), Path.Direction.CW)
+                        val hole = Path().apply { addCircle(cx, cy, r.toFloat(), Path.Direction.CW) }
+                        op(hole, Path.Op.DIFFERENCE)
+                    }
+                    c.drawPath(path, p)
+                }
+            }
+            cache = r to out
+            return out
         }
     }
 }
@@ -164,6 +223,45 @@ class AlignedLayoutManager(ctx: Context, private val offsetPx: Int) :
     }
 }
 
+/** A horizontal row of cards. */
+class RowLayoutManager(ctx: Context) : LinearLayoutManager(ctx, HORIZONTAL, false) {
+    // Left/right always moves to the neighbouring card. If that card isn't laid out yet
+    // (a held key outruns the scroll), stay put until the next repeat instead of letting
+    // Android pick the "nearest" view elsewhere, such as a menu tab.
+    override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
+        val step = when (direction) {
+            View.FOCUS_RIGHT -> 1
+            View.FOCUS_LEFT -> -1
+            else -> return null
+        }
+        val item = findContainingItemView(focused) ?: return null
+        val target = getPosition(item) + step
+        if (target !in 0 until itemCount) return focused
+        return findViewByPosition(target) ?: focused
+    }
+}
+
+/**
+ * A held D-pad key repeats about 20 times a second. Moving that often makes the TV
+ * bind rows and decode posters faster than it can draw them, so repeats closer than
+ * [gapMs] are dropped. Single presses are never affected.
+ */
+class KeyRepeatLimiter(private val gapMs: Long = 80) {
+    private var last = 0L
+    fun drop(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> Unit
+            else -> return false
+        }
+        val now = SystemClock.uptimeMillis()
+        if (event.repeatCount > 0 && now - last < gapMs) return true
+        last = now
+        return false
+    }
+}
+
 /** One catalog row: a title and a horizontal list of cards. */
 class RowHolder(val root: LinearLayout, val title: TextView, val list: RecyclerView) : RecyclerView.ViewHolder(root) {
     var row: Row? = null
@@ -202,7 +300,7 @@ class RowsAdapter(
         }
         root.addView(title)
         val list = RecyclerView(ctx).apply {
-            layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false).apply {
+            layoutManager = RowLayoutManager(ctx).apply {
                 initialPrefetchItemCount = 5
                 recycleChildrenOnDetach = true
             }

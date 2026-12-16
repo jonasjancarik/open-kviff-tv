@@ -23,6 +23,11 @@ import kotlinx.coroutines.launch
 
 /** A paged grid of videos: a collection's contents, or search results (see SearchActivity). */
 open class GridActivity : ComponentActivity() {
+    private val keyLimiter = KeyRepeatLimiter()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        keyLimiter.drop(event) || super.dispatchKeyEvent(event)
+
     protected lateinit var grid: RecyclerView
     protected lateinit var adapter: CardAdapter
     protected lateinit var loading: ProgressBar

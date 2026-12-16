@@ -2,6 +2,7 @@ package cz.openkviff.tv
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.os.Process
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -14,7 +15,9 @@ import cz.openkviff.tv.api.Auth
 import cz.openkviff.tv.api.Http
 import cz.openkviff.tv.data.ScreenCache
 import cz.openkviff.tv.data.WatchStore
+import kotlinx.coroutines.asCoroutineDispatcher
 import okio.Path.Companion.toOkioPath
+import java.util.concurrent.Executors
 
 class App : Application(), SingletonImageLoader.Factory {
     lateinit var auth: Auth private set
@@ -43,6 +46,16 @@ class App : Application(), SingletonImageLoader.Factory {
                     .maxSizeBytes(80L * 1024 * 1024)
                     .build()
             }
+            // Posters decode on two low-priority threads, so scrolling and drawing
+            // always win the CPU on a slow TV.
+            .decoderCoroutineContext(
+                Executors.newFixedThreadPool(2) { r ->
+                    Thread({
+                        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                        r.run()
+                    }, "poster-decode")
+                }.asCoroutineDispatcher()
+            )
             .bitmapConfig(Bitmap.Config.RGB_565)
             .allowHardware(false)
             .build()

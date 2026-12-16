@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.util.Log
 import android.util.TypedValue
 import android.view.View
@@ -134,6 +135,11 @@ class MainActivity : ComponentActivity() {
             }
         })
     }
+
+    private val keyLimiter = KeyRepeatLimiter()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        keyLimiter.drop(event) || super.dispatchKeyEvent(event)
 
     private fun buildTabs() {
         val bar = findViewById<LinearLayout>(R.id.tabs)
