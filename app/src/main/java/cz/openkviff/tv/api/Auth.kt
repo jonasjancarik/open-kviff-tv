@@ -45,6 +45,23 @@ class Auth(context: Context) {
         refresh()
     }
 
+    /**
+     * Token for starting playback. A signed-in viewer uses their own account; otherwise an
+     * anonymous account, as kviff.tv creates for every visitor. Since December 2026 the service
+     * refuses to start even free videos for a caller with no account at all.
+     */
+    suspend fun playbackToken(): String? {
+        idToken()?.let { return it }
+        return mutex.withLock {
+            try {
+                anonymousToken()
+            } catch (e: Exception) {
+                Log.w(TAG, "Anonymous session failed: $e")
+                null
+            }
+        }
+    }
+
     private suspend fun refresh(): String? {
         val refreshToken = prefs.getString("refreshToken", null) ?: return null
         val resp = Http.request(
@@ -91,9 +108,11 @@ class Auth(context: Context) {
         Log.i(TAG, "Signed in (anonymous=$anonymous, tenant=$tenant)")
     }
 
-    /** Anonymous session used only if the service refuses to create an invite without one. */
+    /** Anonymous session for playback without sign-in, and for invites if the service asks for one. */
     private suspend fun anonymousToken(): String {
         if (prefs.getBoolean("anonymous", false)) {
+            val token = prefs.getString("idToken", null)
+            if (token != null && System.currentTimeMillis() < prefs.getLong("expiresAt", 0) - 120_000) return token
             refresh()?.let { return it }
         }
         val result = Tivio.call(

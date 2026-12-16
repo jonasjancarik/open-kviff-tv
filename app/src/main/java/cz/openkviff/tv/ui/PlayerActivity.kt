@@ -90,7 +90,7 @@ class PlayerActivity : ComponentActivity() {
         findViewById<View>(R.id.errorBox).visibility = View.GONE
         lifecycleScope.launch {
             try {
-                val token = app.auth.idToken()
+                val token = app.auth.playbackToken()
                 source = Tivio.source(tile.id, app.auth.deviceId, token)
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) startPlayer()
             } catch (e: ApiException) {
