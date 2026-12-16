@@ -50,7 +50,7 @@ class DetailActivity : ComponentActivity() {
         restart.startIcon(R.drawable.ic_restart, 11f)
         play.setOnClickListener { play(resume = true) }
         restart.setOnClickListener { play(resume = false) }
-        want.setOnClickListener { app.want.toggle(tile); showWant() }
+        want.setOnClickListener { app.accountLists.setWant(tile, app.want.toggle(tile)); showWant() }
         showWant()
 
         lifecycleScope.launch {

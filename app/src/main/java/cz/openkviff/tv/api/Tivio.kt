@@ -198,6 +198,20 @@ object Tivio {
     private fun isFilm(h: JSONObject): Boolean =
         h.optJSONObject("externals")?.let { !it.isNull("csfdId") && it.optString("csfdId").isNotBlank() } == true
 
+    /** Cards for the given video ids, in the same order; ids no longer in the catalog are left out. */
+    suspend fun videos(ids: List<String>): List<Tile> {
+        if (ids.isEmpty()) return emptyList()
+        val requests = JSONArray()
+        ids.forEach { requests.put(JSONObject().put("indexName", "videos").put("objectID", it)) }
+        val resp = Http.request(
+            "$ALGOLIA_HOST/*/objects", "POST", JSONObject().put("requests", requests),
+            headers = mapOf("x-algolia-application-id" to ALGOLIA_APP, "x-algolia-api-key" to ALGOLIA_KEY),
+        )
+        if (!resp.ok) throw ApiException("SEARCH", "Seznam se nepodařilo načíst (${resp.code}).", resp.code)
+        val results = resp.json().optJSONArray("results") ?: return emptyList()
+        return (0 until results.length()).mapNotNull { results.optJSONObject(it)?.let(::hitToTile) }
+    }
+
     class Extra(val description: String?, val ageRating: String?, val backdrop: String?, val tagPaths: List<String>)
 
     /** Extra details for the detail screen. */

@@ -60,7 +60,7 @@ class PlayerActivity : ComponentActivity() {
 
     private val saveTicker = object : Runnable {
         override fun run() {
-            saveProgress()
+            saveProgress(periodic = true)
             handler.postDelayed(this, 15_000)
         }
     }
@@ -102,6 +102,13 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (source != null && player == null) startPlayer()
+    }
+
+    // Saved on pause too: the screen behind the player becomes visible, and reads the lists,
+    // before this activity stops.
+    override fun onPause() {
+        super.onPause()
+        saveProgress()
     }
 
     override fun onStop() {
@@ -253,10 +260,23 @@ class PlayerActivity : ComponentActivity() {
         prefs.edit().putString("subs", if (text == null) "off" else (lang ?: "cs")).apply()
     }
 
-    private fun saveProgress() {
+    private var accountSavedAt = android.os.SystemClock.elapsedRealtime()
+    private var accountSavedPos = -1L
+
+    private fun saveProgress(periodic: Boolean = false) {
         val p = player ?: return
         val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: tile.durationMs
-        if (dur > 0) app.watch.update(tile.copy(durationMs = dur), p.currentPosition, dur)
+        if (dur <= 0) return
+        app.watch.update(tile.copy(durationMs = dur), p.currentPosition, dur)
+        // The account gets the position every two minutes and when playback stops, not on
+        // every local save: each call costs the slow TV a request.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val pos = p.currentPosition
+        if ((!periodic || now - accountSavedAt >= 120_000) && kotlin.math.abs(pos - accountSavedPos) > 2_000) {
+            accountSavedAt = now
+            accountSavedPos = pos
+            app.accountLists.savePosition(tile, pos, dur)
+        }
     }
 
     private fun retry() {

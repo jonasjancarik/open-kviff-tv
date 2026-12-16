@@ -13,6 +13,7 @@ import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import cz.openkviff.tv.api.Auth
 import cz.openkviff.tv.api.Http
+import cz.openkviff.tv.data.AccountLists
 import cz.openkviff.tv.data.ScreenCache
 import cz.openkviff.tv.data.WantStore
 import cz.openkviff.tv.data.WatchStore
@@ -25,6 +26,7 @@ class App : Application(), SingletonImageLoader.Factory {
     lateinit var watch: WatchStore private set
     lateinit var want: WantStore private set
     lateinit var screens: ScreenCache private set
+    lateinit var accountLists: AccountLists private set
 
     override fun onCreate() {
         super.onCreate()
@@ -34,6 +36,7 @@ class App : Application(), SingletonImageLoader.Factory {
         watch = WatchStore(this)
         want = WantStore(this)
         screens = ScreenCache(this)
+        accountLists = AccountLists(this)
     }
 
     // Image settings tuned for a slow TV: 16-bit bitmaps (half the memory and upload

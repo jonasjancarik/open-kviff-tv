@@ -41,6 +41,24 @@ class WatchStore(context: Context) {
         save(list)
     }
 
+    /** The list as (card, position, duration) in milliseconds, newest first. */
+    fun entries(): List<Triple<Tile, Long, Long>> = tiles().zip(load()) { t, e -> Triple(t, e.optLong("pos"), e.optLong("dur")) }
+
+    fun clear() { cache = mutableListOf(); save(emptyList()) }
+
+    /** Replaces the whole list, newest first: (card, position, duration) in milliseconds. */
+    fun replace(items: List<Triple<Tile, Long, Long>>) {
+        val list = items.take(20).map { (t, pos, dur) ->
+            JSONObject()
+                .put("id", t.id).put("title", t.title).put("subtitle", t.subtitle ?: "")
+                .put("image", t.image ?: "").put("backdrop", t.backdrop ?: "")
+                .put("description", t.description ?: "")
+                .put("pos", pos).put("dur", dur)
+        }.toMutableList()
+        cache = list
+        save(list)
+    }
+
     fun tiles(): List<Tile> = load().map {
         val dur = it.optLong("dur")
         Tile(
@@ -70,14 +88,25 @@ class WantStore(context: Context) {
 
     fun contains(id: String) = load().any { it.optString("id") == id }
 
+    fun clear() = replace(emptyList())
+
+    /** Replaces the whole list, newest first. */
+    fun replace(tiles: List<Tile>) {
+        val list = tiles.take(60).map(::entry).toMutableList()
+        cache = list
+        prefs.edit().putString("items", JSONArray(list).toString()).apply()
+    }
+
+    private fun entry(tile: Tile) = JSONObject()
+        .put("id", tile.id).put("title", tile.title).put("subtitle", tile.subtitle ?: "")
+        .put("image", tile.image ?: "").put("backdrop", tile.backdrop ?: "")
+        .put("description", tile.description ?: "").put("dur", tile.durationMs)
+
     /** Adds or removes the film; returns whether it is now on the list. */
     fun toggle(tile: Tile): Boolean {
         val list = load()
         val had = list.removeAll { it.optString("id") == tile.id }
-        if (!had) list.add(0, JSONObject()
-            .put("id", tile.id).put("title", tile.title).put("subtitle", tile.subtitle ?: "")
-            .put("image", tile.image ?: "").put("backdrop", tile.backdrop ?: "")
-            .put("description", tile.description ?: "").put("dur", tile.durationMs))
+        if (!had) list.add(0, entry(tile))
         while (list.size > 60) list.removeAt(list.size - 1)
         prefs.edit().putString("items", JSONArray(list).toString()).apply()
         return !had

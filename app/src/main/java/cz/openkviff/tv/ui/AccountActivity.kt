@@ -53,7 +53,10 @@ class AccountActivity : ComponentActivity() {
             body.text = listOfNotNull(auth.name, auth.email).joinToString("\n").ifBlank { "Účet KVIFF.TV" } +
                 "\n\nFilmy z vašeho předplatného můžete přehrávat."
             primary.text = "Odhlásit se"
-            primary.setOnClickListener { auth.signOut(); render() }
+            primary.setOnClickListener {
+                // The lists now belong to the account, so they leave the TV with it.
+                auth.signOut(); (application as App).want.clear(); (application as App).watch.clear(); render()
+            }
         } else {
             heading.text = "Přihlášení k účtu KVIFF.TV"
             body.text = "Volná videa jdou pustit i bez přihlášení. Filmy z předplatného se přehrají, " +

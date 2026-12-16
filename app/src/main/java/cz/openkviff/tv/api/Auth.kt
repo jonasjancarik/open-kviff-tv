@@ -31,9 +31,23 @@ class Auth(context: Context) {
     val email: String? get() = prefs.getString("email", null)
     val name: String? get() = prefs.getString("name", null)
 
+    /** Sign-in id of the viewer, read from the stored token. */
+    val uid: String? get() = claim("user_id")
+
+    /** Id of the viewer's Tivio user record (users/<id>), a claim in the token. */
+    val tivioUserId: String? get() = claim("tivioUserId")
+
+    private fun claim(name: String): String? = if (!signedIn) null else prefs.getString("idToken", null)
+        ?.let { jwtClaims(it).optString(name).ifBlank { null } }
+
+    /** The account profile whose lists the app shows; null until known. */
+    var profileId: String?
+        get() = prefs.getString("profileId", null)
+        set(v) { prefs.edit().putString("profileId", v).apply() }
+
     fun signOut() {
         prefs.edit().remove("idToken").remove("refreshToken").remove("expiresAt").remove("email")
-            .remove("name").remove("tenantId").remove("anonymous").apply()
+            .remove("name").remove("tenantId").remove("anonymous").remove("profileId").apply()
     }
 
     /** A valid ID token of the signed-in viewer, refreshed when needed; null when signed out. */

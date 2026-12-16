@@ -190,6 +190,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshLocalRows()
+        if (app.auth.signedIn) lifecycleScope.launch {
+            if (app.accountLists.pull()) refreshLocalRows()
+        }
     }
 
     private fun select(s: Section) {
