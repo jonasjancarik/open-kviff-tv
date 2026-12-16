@@ -44,6 +44,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom"
+                    android:clipToPadding="false"
                     android:orientation="vertical"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp">
@@ -65,7 +66,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:textColor="@color/text_dim"
-                        android:textSize="7sp" />
+                        android:textSize="8sp" />
 
                     <TextView
                         android:id="@+id/description"
@@ -108,23 +109,30 @@
                             android:text="Chci vidět" />
                     </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/similarLabel"
+                    <LinearLayout
+                        android:id="@+id/tabs"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="-4dp"
                         android:layout_marginTop="8dp"
-                        android:background="@drawable/label_pill"
-                        android:fontFamily="@font/archivo_expanded_bold"
-                        android:includeFontPadding="false"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp"
-                        android:text="PODOBNÉ"
-                        android:textColor="@color/bg"
-                        android:textSize="8sp"
-                        android:visibility="invisible" />
+                        android:orientation="horizontal"
+                        android:visibility="invisible">
+
+                        <TextView
+                            android:id="@+id/tabSimilar"
+                            style="@style/TvTab"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Podobné" />
+
+                        <TextView
+                            android:id="@+id/tabBonus"
+                            style="@style/TvTab"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Bonusy"
+                            android:visibility="gone" />
+                    </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
 

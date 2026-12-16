@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tab under the film: white when chosen, grey otherwise; focus adds the blue ring.
+     The ring's room is always reserved, so focusing never changes the layout. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:state_selected="true">
+        <layer-list>
+            <item><shape><stroke android:width="2dp" android:color="@color/accent" /><corners android:radius="100dp" /></shape></item>
+            <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+                <shape><solid android:color="@color/text" /><corners android:radius="100dp" /></shape></item>
+        </layer-list>
+    </item>
+    <item android:state_focused="true">
+        <layer-list>
+            <item><shape><stroke android:width="2dp" android:color="@color/accent" /><corners android:radius="100dp" /></shape></item>
+            <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+                <shape><solid android:color="@color/pill" /><corners android:radius="100dp" /></shape></item>
+        </layer-list>
+    </item>
+    <item android:state_selected="true"><inset android:inset="4dp"><shape><solid android:color="@color/text" /><corners android:radius="100dp" /></shape></inset></item>
+    <item><inset android:inset="4dp"><shape><solid android:color="@color/pill" /><corners android:radius="100dp" /></shape></inset></item>
+</selector>

@@ -17,11 +17,15 @@ import cz.openkviff.tv.R
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.Tivio
 import cz.openkviff.tv.api.formatDuration
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 class DetailActivity : ComponentActivity() {
     private lateinit var tile: Tile
     private var ageRating: String? = null
+    private var detail: Tivio.Detail? = null
+    private var similar: List<Tile> = emptyList()
+    private var bonus: List<Tile> = emptyList()
     private val app get() = application as App
     private lateinit var play: TextView
     private lateinit var restart: TextView
@@ -54,13 +58,22 @@ class DetailActivity : ComponentActivity() {
         showWant()
 
         lifecycleScope.launch {
-            val extra = runCatching { Tivio.videoExtra(tile.id) }.getOrNull() ?: return@launch
-            ageRating = extra.ageRating
+            val detailJob = async { runCatching { Tivio.videoDetail(tile.id) }.getOrNull() }
+            val extra = runCatching { Tivio.videoExtra(tile.id) }.getOrNull()
+            detail = detailJob.await()
+            ageRating = extra?.ageRating
             updateMeta()
-            if (tile.description.isNullOrBlank()) showDescription(extra.description)
-            if (tile.backdrop == null && extra.backdrop != null) loadBackdrop(extra.backdrop)
-            val similar = runCatching { Tivio.similar(tile.id, extra.tagPaths) }.getOrNull().orEmpty()
-            showSimilar(similar)
+            if (tile.description.isNullOrBlank()) showDescription(extra?.description)
+            if (tile.backdrop == null && extra?.backdrop != null) loadBackdrop(extra.backdrop)
+            val d = detail
+            // The catalog team's own picks first, as in the official app; otherwise films
+            // that share the most tags.
+            similar = runCatching {
+                if (d != null && d.recommended.isNotEmpty()) Tivio.videos(d.recommended.take(8))
+                else Tivio.similar(tile.id, extra?.tagPaths.orEmpty())
+            }.getOrNull().orEmpty().filter { it.id != tile.id }
+            bonus = runCatching { Tivio.videos(d?.bonus.orEmpty().take(8)) }.getOrNull().orEmpty()
+            showTabs()
         }
     }
 
@@ -83,7 +96,13 @@ class DetailActivity : ComponentActivity() {
     }
 
     private fun updateMeta() {
-        val parts = listOfNotNull(tile.subtitle, formatDuration(tile.durationMs), ageRating)
+        val d = detail
+        val parts = listOfNotNull(
+            d?.genre ?: tile.subtitle,
+            d?.year?.toString(),
+            formatDuration(tile.durationMs.takeIf { it > 0 } ?: d?.durationMs ?: 0),
+            d?.ageRating ?: ageRating,
+        )
         findViewById<TextView>(R.id.meta).text = parts.joinToString("  ·  ")
     }
 
@@ -100,11 +119,37 @@ class DetailActivity : ComponentActivity() {
         }
     }
 
-    /** Up to eight similar films in two lines of four, built once (no list recycling needed). */
-    private fun showSimilar(list: List<Tile>) {
-        if (list.isEmpty()) return
-        findViewById<View>(R.id.similarLabel).visibility = View.VISIBLE
+    /** "Podobné" and "Bonusy" (trailer and extras); moving onto a tab shows its films. */
+    private fun showTabs() {
+        if (similar.isEmpty() && bonus.isEmpty()) return
+        val tabSimilar = findViewById<TextView>(R.id.tabSimilar)
+        val tabBonus = findViewById<TextView>(R.id.tabBonus)
+        tabSimilar.visibility = if (similar.isEmpty()) View.GONE else View.VISIBLE
+        tabBonus.visibility = if (bonus.isEmpty()) View.GONE else View.VISIBLE
+        // Sideways moves stay on the tabs instead of dropping into the cards below.
+        val shown = listOf(tabSimilar, tabBonus).filter { it.visibility == View.VISIBLE }
+        shown.first().nextFocusLeftId = shown.first().id
+        shown.last().nextFocusRightId = shown.last().id
+        // Down from the buttons lands on the first tab, not whichever tab is nearest.
+        listOf(play, restart, want).forEach { it.nextFocusDownId = shown.first().id }
+        fun choose(tab: TextView, list: List<Tile>) {
+            if (tab.isSelected) return
+            tabSimilar.isSelected = tab === tabSimilar
+            tabBonus.isSelected = tab === tabBonus
+            showCards(list)
+        }
+        tabSimilar.setOnFocusChangeListener { _, has -> if (has) choose(tabSimilar, similar) }
+        tabBonus.setOnFocusChangeListener { _, has -> if (has) choose(tabBonus, bonus) }
+        tabSimilar.setOnClickListener { choose(tabSimilar, similar) }
+        tabBonus.setOnClickListener { choose(tabBonus, bonus) }
+        if (similar.isNotEmpty()) choose(tabSimilar, similar) else choose(tabBonus, bonus)
+        findViewById<View>(R.id.tabs).visibility = View.VISIBLE
+    }
+
+    /** Up to eight cards in two lines of four, built once per tab (no list recycling needed). */
+    private fun showCards(list: List<Tile>) {
         val box = findViewById<LinearLayout>(R.id.similar)
+        box.removeAllViews()
         list.chunked(4).forEach { line ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             line.forEach { t ->

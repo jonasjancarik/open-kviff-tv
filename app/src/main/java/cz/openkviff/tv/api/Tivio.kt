@@ -209,7 +209,46 @@ object Tivio {
         )
         if (!resp.ok) throw ApiException("SEARCH", "Seznam se nepodařilo načíst (${resp.code}).", resp.code)
         val results = resp.json().optJSONArray("results") ?: return emptyList()
-        return (0 until results.length()).mapNotNull { results.optJSONObject(it)?.let(::hitToTile) }
+        return (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+            .filter { !it.optBoolean("isDraft") && !it.optBoolean("hide") }
+            .mapNotNull(::hitToTile)
+    }
+
+    /** What the catalog record adds to the detail screen; read the way kviff.tv reads it. */
+    class Detail(
+        val year: Int?,
+        val genre: String?,
+        val durationMs: Long,
+        val ageRating: String?,
+        /** Films the catalog team picked as similar, in their order. */
+        val recommended: List<String>,
+        /** Trailer and bonus videos. */
+        val bonus: List<String>,
+    )
+
+    suspend fun videoDetail(id: String): Detail? {
+        val resp = Http.request(
+            "https://firestore.googleapis.com/v1/projects/tivio-production/databases/(default)/documents/videos/" +
+                URLEncoder.encode(id, "UTF-8") + "?key=$API_KEY"
+        )
+        if (!resp.ok) return null
+        val f = Firestore.decodeFields(resp.json().optJSONObject("fields"))
+        val linked = with(Firestore) { f.optJSONArray("linkedVideos").objects() }.mapNotNull { l ->
+            val ref = l.optString("videoRef").substringAfter("/documents/videos/", "")
+            if (ref.isBlank() || ref.contains('/')) null else l.optString("type") to ref
+        }
+        val profiles = f.optJSONObject("profiles")
+        val duration = profiles?.keys()?.asSequence()
+            ?.maxOfOrNull { profiles.optJSONObject(it)?.optLong("duration") ?: 0L } ?: 0L
+        return Detail(
+            year = f.optLong("year").toInt().takeIf { it > 1800 },
+            genre = f.opt("sublabel").localized(),
+            durationMs = duration,
+            ageRating = f.optString("pgRating").takeIf { it.isNotBlank() && it != "null" },
+            recommended = linked.filter { it.first == "RECOMMENDED" }.map { it.second },
+            bonus = linked.filter { it.first == "TRAILER" }.map { it.second } +
+                linked.filter { it.first == "BONUS" }.map { it.second },
+        )
     }
 
     class Extra(val description: String?, val ageRating: String?, val backdrop: String?, val tagPaths: List<String>)
