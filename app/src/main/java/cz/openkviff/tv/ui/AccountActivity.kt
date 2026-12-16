@@ -42,12 +42,6 @@ class AccountActivity : ComponentActivity() {
         code = findViewById(R.id.code)
         qr = findViewById(R.id.qr)
         primary = findViewById(R.id.primary)
-        findViewById<TextView>(R.id.simpleLook).apply {
-            val settings = (application as App).settings
-            fun show() { text = if (settings.simpleLook) "Jednodušší vzhled: zapnuto" else "Jednodušší vzhled: vypnuto" }
-            show()
-            setOnClickListener { settings.simpleLook = !settings.simpleLook; show() }
-        }
         render()
     }
 
