@@ -24,6 +24,8 @@ object Tivio {
     // Public, search-only key used by kviff.tv itself.
     private const val ALGOLIA_KEY =
         "NTdiZTE4MWI4NGYzYWU0ZGE1ZDVlNWVmZWM2MGFkYWE4NWI2ODNhMTVmMTkxMTg2YWIwMzQwNmQzYzEzMDE2MHJlc3RyaWN0SW5kaWNlcz0lNUIlMjJ2aWRlb3MlMjIlMkMlMjJ2aWRlb3NfY3JlYXRlZF9kZXNjJTIyJTJDJTIydGFncyUyMiUyQyUyMnR2Q2hhbm5lbHMlMjIlNUQ="
+    /** The tag type kviff.tv uses for actors (globalTagTypes, tagTypeId "actor"). */
+    private const val ACTOR_TAG_TYPE = "globalTagTypes/o3bkScX5GkTONI4AOC3J"
     private const val VISIBLE = "isDraft:false AND isDuplicate:false AND hide:false"
 
     /** Calls a Firebase "callable" function and returns its `result`. */
@@ -214,6 +216,33 @@ object Tivio {
             .mapNotNull(::hitToTile)
     }
 
+    /**
+     * The actors among a film's tags, in the catalog's order, as collections of their films.
+     * Tags are only references, so this is one batch lookup, made when the "Herci" tab opens.
+     */
+    suspend fun actors(tagPaths: List<String>): List<Tile> {
+        val ids = tagPaths.filter { it.startsWith("$ORG_PATH/tags/") }.map { it.substringAfterLast('/') }.take(40)
+        if (ids.isEmpty()) return emptyList()
+        val requests = JSONArray()
+        ids.forEach {
+            requests.put(JSONObject().put("indexName", "tags").put("objectID", it)
+                .put("attributesToRetrieve", JSONArray(listOf("name", "path", "tagTypePath"))))
+        }
+        val resp = Http.request(
+            "$ALGOLIA_HOST/*/objects", "POST", JSONObject().put("requests", requests),
+            headers = mapOf("x-algolia-application-id" to ALGOLIA_APP, "x-algolia-api-key" to ALGOLIA_KEY),
+        )
+        if (!resp.ok) throw ApiException("SEARCH", "Herce se nepodařilo načíst (${resp.code}).", resp.code)
+        val results = resp.json().optJSONArray("results") ?: return emptyList()
+        return (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+            .filter { it.optString("tagTypePath") == ACTOR_TAG_TYPE }
+            .mapNotNull { t ->
+                val name = t.opt("name").localized() ?: return@mapNotNull null
+                val path = t.optString("path").ifBlank { return@mapNotNull null }
+                Tile(id = path, type = TileType.TAG, title = name, tagPath = path)
+            }
+    }
+
     /** What the catalog record adds to the detail screen; read the way kviff.tv reads it. */
     class Detail(
         val year: Int?,
@@ -224,6 +253,8 @@ object Tivio {
         val recommended: List<String>,
         /** Trailer and bonus videos. */
         val bonus: List<String>,
+        /** Films carry a ČSFD id; clips and talks don't, and have no cast. */
+        val isFilm: Boolean,
     )
 
     suspend fun videoDetail(id: String): Detail? {
@@ -248,6 +279,7 @@ object Tivio {
             recommended = linked.filter { it.first == "RECOMMENDED" }.map { it.second },
             bonus = linked.filter { it.first == "TRAILER" }.map { it.second } +
                 linked.filter { it.first == "BONUS" }.map { it.second },
+            isFilm = f.optJSONObject("externals")?.opt("csfdId")?.toString().orEmpty().let { it.isNotBlank() && it != "null" },
         )
     }
 

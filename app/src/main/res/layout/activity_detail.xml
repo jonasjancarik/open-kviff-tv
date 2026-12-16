@@ -126,6 +126,14 @@
                             android:text="Podobné" />
 
                         <TextView
+                            android:id="@+id/tabActors"
+                            style="@style/TvTab"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Herci"
+                            android:visibility="gone" />
+
+                        <TextView
                             android:id="@+id/tabBonus"
                             style="@style/TvTab"
                             android:layout_width="wrap_content"

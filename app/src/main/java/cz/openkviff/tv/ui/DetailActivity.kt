@@ -7,6 +7,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import coil3.load
@@ -17,6 +18,7 @@ import cz.openkviff.tv.R
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.Tivio
 import cz.openkviff.tv.api.formatDuration
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
@@ -26,6 +28,19 @@ class DetailActivity : ComponentActivity() {
     private var detail: Tivio.Detail? = null
     private var similar: List<Tile> = emptyList()
     private var bonus: List<Tile> = emptyList()
+    private var tagPaths: List<String> = emptyList()
+    /** Loaded when the "Herci" tab is first opened. */
+    private var actors: List<Tile>? = null
+    private var actorsJob: Job? = null
+    /** After a film plays to the end, the tabs below get focus, so the next film is one step away. */
+    private val player = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.data?.getBooleanExtra("ended", false) != true) return@registerForActivityResult
+        // After the window takes focus back, which would otherwise return it to the play button.
+        window.decorView.postDelayed({
+            listOf(R.id.tabSimilar, R.id.tabActors, R.id.tabBonus).map { findViewById<View>(it) }
+                .firstOrNull { it.isShown }?.requestFocus()
+        }, 150)
+    }
     private val app get() = application as App
     private lateinit var play: TextView
     private lateinit var restart: TextView
@@ -62,6 +77,7 @@ class DetailActivity : ComponentActivity() {
             val extra = runCatching { Tivio.videoExtra(tile.id) }.getOrNull()
             detail = detailJob.await()
             ageRating = extra?.ageRating
+            tagPaths = extra?.tagPaths.orEmpty()
             updateMeta()
             if (tile.description.isNullOrBlank()) showDescription(extra?.description)
             if (tile.backdrop == null && extra?.backdrop != null) loadBackdrop(extra.backdrop)
@@ -119,32 +135,97 @@ class DetailActivity : ComponentActivity() {
         }
     }
 
-    /** "Podobné" and "Bonusy" (trailer and extras); moving onto a tab shows its films. */
+    /** "Podobné", "Herci" and "Bonusy" (trailer and extras); moving onto a tab shows what it holds. */
     private fun showTabs() {
-        if (similar.isEmpty() && bonus.isEmpty()) return
         val tabSimilar = findViewById<TextView>(R.id.tabSimilar)
+        val tabActors = findViewById<TextView>(R.id.tabActors)
         val tabBonus = findViewById<TextView>(R.id.tabBonus)
-        tabSimilar.visibility = if (similar.isEmpty()) View.GONE else View.VISIBLE
-        tabBonus.visibility = if (bonus.isEmpty()) View.GONE else View.VISIBLE
+        fun vis(on: Boolean) = if (on) View.VISIBLE else View.GONE
+        tabSimilar.visibility = vis(similar.isNotEmpty())
+        tabActors.visibility = vis(detail?.isFilm == true && tagPaths.isNotEmpty())
+        tabBonus.visibility = vis(bonus.isNotEmpty())
+        val tabs = listOf(tabSimilar, tabActors, tabBonus)
+        val shown = tabs.filter { it.visibility == View.VISIBLE }
+        if (shown.isEmpty()) return
         // Sideways moves stay on the tabs instead of dropping into the cards below.
-        val shown = listOf(tabSimilar, tabBonus).filter { it.visibility == View.VISIBLE }
         shown.first().nextFocusLeftId = shown.first().id
         shown.last().nextFocusRightId = shown.last().id
         // Down from the buttons lands on the first tab, not whichever tab is nearest.
         listOf(play, restart, want).forEach { it.nextFocusDownId = shown.first().id }
-        fun choose(tab: TextView, list: List<Tile>) {
+        fun choose(tab: TextView) {
             if (tab.isSelected) return
-            tabSimilar.isSelected = tab === tabSimilar
-            tabBonus.isSelected = tab === tabBonus
-            showCards(list)
+            tabs.forEach { it.isSelected = it === tab }
+            when (tab) {
+                tabSimilar -> showCards(similar)
+                tabBonus -> showCards(bonus)
+                else -> showActors()
+            }
         }
-        tabSimilar.setOnFocusChangeListener { _, has -> if (has) choose(tabSimilar, similar) }
-        tabBonus.setOnFocusChangeListener { _, has -> if (has) choose(tabBonus, bonus) }
-        tabSimilar.setOnClickListener { choose(tabSimilar, similar) }
-        tabBonus.setOnClickListener { choose(tabBonus, bonus) }
-        if (similar.isNotEmpty()) choose(tabSimilar, similar) else choose(tabBonus, bonus)
+        tabs.forEach { t ->
+            t.setOnFocusChangeListener { _, has -> if (has) choose(t) }
+            t.setOnClickListener { choose(t) }
+        }
+        choose(shown.first())
         findViewById<View>(R.id.tabs).visibility = View.VISIBLE
     }
+
+    private fun showActors() {
+        actors?.let { return showPeople(it) }
+        findViewById<LinearLayout>(R.id.similar).removeAllViews()
+        if (actorsJob?.isActive == true) return
+        actorsJob = lifecycleScope.launch {
+            val list = runCatching { Tivio.actors(tagPaths) }.getOrNull()
+            if (list != null) actors = list
+            if (findViewById<View>(R.id.tabActors).isSelected) showPeople(list.orEmpty(), failed = list == null)
+        }
+    }
+
+    /** Actors as buttons, wrapped into lines that fit the panel; each opens the actor's films. */
+    private fun showPeople(list: List<Tile>, failed: Boolean = false) {
+        val box = findViewById<LinearLayout>(R.id.similar)
+        box.removeAllViews()
+        if (list.isEmpty()) {
+            box.addView(TextView(this).apply {
+                setTextColor(ContextCompat.getColor(this@DetailActivity, R.color.text_dim))
+                textSize = 10f
+                text = if (failed) "Herce se teď nepodařilo načíst." else "U tohoto filmu nejsou herci uvedení."
+                setPadding(dp(6), 0, 0, 0)
+            })
+            return
+        }
+        val maxW = (box.width - box.paddingStart - box.paddingEnd).takeIf { it > 0 } ?: dp(600)
+        var line: LinearLayout? = null
+        var used = 0
+        for (t in list.take(16)) {
+            val b = TextView(this, null, 0, R.style.TvButton).apply {
+                text = t.title
+                setOnClickListener { openTile(this@DetailActivity, t) }
+            }
+            if (line == null) firstBelow(b)
+            b.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            val w = b.measuredWidth + dp(8)
+            if (line == null || used + w > maxW) {
+                line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                box.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { bottomMargin = dp(8) })
+                used = 0
+            }
+            if (box.childCount == 1) b.nextFocusUpId = selectedTabId()
+            line.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(8) })
+            used += w
+        }
+    }
+
+    /** Down from any tab goes to the first item below, not the one nearest to that tab. */
+    private fun firstBelow(v: View) {
+        if (v.id == View.NO_ID) v.id = View.generateViewId()
+        listOf(R.id.tabSimilar, R.id.tabActors, R.id.tabBonus).forEach { findViewById<View>(it).nextFocusDownId = v.id }
+    }
+
+    /** Up from the first line returns to the open tab rather than the nearest one. */
+    private fun selectedTabId() =
+        listOf(R.id.tabSimilar, R.id.tabActors, R.id.tabBonus).firstOrNull { findViewById<View>(it).isSelected } ?: View.NO_ID
 
     /** Up to eight cards in two lines of four, built once per tab (no list recycling needed). */
     private fun showCards(list: List<Tile>) {
@@ -156,6 +237,8 @@ class DetailActivity : ComponentActivity() {
                 val h = CardHolder.create(this, 146, 82, 10)
                 h.bind(t)
                 h.root.setOnClickListener { openTile(this, t) }
+                if (box.childCount == 0 && row.childCount == 0) firstBelow(h.root)
+                if (box.childCount == 0) h.root.nextFocusUpId = selectedTabId()
                 row.addView(h.root, LinearLayout.LayoutParams(h.root.layoutParams as ViewGroup.MarginLayoutParams))
             }
             box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -165,6 +248,6 @@ class DetailActivity : ComponentActivity() {
 
     private fun play(resume: Boolean) {
         val i = tile.putInto(android.content.Intent(this, PlayerActivity::class.java)).putExtra("resume", resume)
-        startActivity(i)
+        player.launch(i)
     }
 }

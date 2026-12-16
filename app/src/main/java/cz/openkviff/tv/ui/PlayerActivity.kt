@@ -185,7 +185,10 @@ class PlayerActivity : ComponentActivity() {
                 loading.visibility = if (state == Player.STATE_BUFFERING && !p.playWhenReady) View.VISIBLE else View.GONE
                 if (state == Player.STATE_READY) loading.visibility = View.GONE
                 if (state == Player.STATE_ENDED) {
+                    Log.i(TAG, "Playback ended")
                     saveProgress()
+                    // The detail then puts focus on its tabs, with similar films one step away.
+                    setResult(RESULT_OK, Intent().putExtra("ended", true))
                     finish()
                 }
             }
