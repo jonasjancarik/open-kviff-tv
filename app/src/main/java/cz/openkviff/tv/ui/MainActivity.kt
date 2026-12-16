@@ -3,26 +3,28 @@ package cz.openkviff.tv.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.KeyEvent
 import android.util.Log
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
+import coil3.load
+import coil3.request.crossfade
+import coil3.request.transformations
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cz.openkviff.tv.App
 import cz.openkviff.tv.R
 import cz.openkviff.tv.api.ApiException
 import cz.openkviff.tv.api.Row
+import cz.openkviff.tv.api.RowKind
 import cz.openkviff.tv.api.TAG
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.Tivio
@@ -64,17 +66,18 @@ fun ComponentActivity.loadMoreTiles(row: Row, done: (oldSize: Int, added: List<T
 }
 
 class MainActivity : ComponentActivity() {
-    private class Section(val label: String, val screenId: String? = null, val route: String = "",
-                          val grid: Boolean = false, val action: Class<*>? = null)
+    private class Section(val label: String, val icon: Int, val screenId: String? = null, val route: String = "",
+                          val grid: Boolean = false, val action: Class<*>? = null, val atBottom: Boolean = false)
 
+    private val home = Section("Domů", R.drawable.ic_home, "screen-Zjt9N7yR66e7E5cqrIHY5", "")
     private val sections = listOf(
-        Section("Domů", "screen-Zjt9N7yR66e7E5cqrIHY5", ""),
-        Section("Filmy", "screen-FKxwnPKaqYPa8Yj8jK5vY", "filmy", grid = true),
-        Section("Kolekce", "screen-EjNvDsplHUQua-U2oceQ4", "kolekce"),
-        Section("Děti", "screen-L7LHeUZdJFm2hLV08AwSA", "deti"),
-        Section("Videa zdarma", "screen-lIOmTCNdPn2hhmbfrNaHR", "videa"),
-        Section("Hledat", action = SearchActivity::class.java),
-        Section("Účet", action = AccountActivity::class.java),
+        Section("Hledat", R.drawable.ic_search, action = SearchActivity::class.java),
+        home,
+        Section("Filmy", R.drawable.ic_film, "screen-FKxwnPKaqYPa8Yj8jK5vY", "filmy", grid = true),
+        Section("Kolekce", R.drawable.ic_collection, "screen-EjNvDsplHUQua-U2oceQ4", "kolekce"),
+        Section("Děti", R.drawable.ic_users, "screen-L7LHeUZdJFm2hLV08AwSA", "deti"),
+        Section("Videa", R.drawable.ic_play_circle, "screen-lIOmTCNdPn2hhmbfrNaHR", "videa"),
+        Section("Účet", R.drawable.ic_user, action = AccountActivity::class.java, atBottom = true),
     )
 
     private val app get() = application as App
@@ -82,15 +85,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var gridView: RecyclerView
     private lateinit var loading: ProgressBar
     private lateinit var status: TextView
+    private lateinit var backdrop: ImageView
+    private lateinit var sidebar: Sidebar
     private lateinit var rowsAdapter: RowsAdapter
     private lateinit var gridAdapter: CardAdapter
-    private val tabViews = ArrayList<TextView>()
     private val loaded = HashMap<String, List<Row>>()
     private var current: Section? = null
     private var gridRow: Row? = null
     private var loadJob: Job? = null
-    private val uiHandler = Handler(Looper.getMainLooper())
-    private var pendingSelect: Runnable? = null
+    private var heroUrl: String? = null
+    /** The last focused view in the catalog, so Right from the menu returns to it. */
+    private var lastContent: View? = null
+    /** Until the first catalog is shown, focus goes to it rather than staying in the menu. */
+    private var firstShow = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,14 +106,20 @@ class MainActivity : ComponentActivity() {
         gridView = findViewById(R.id.grid)
         loading = findViewById(R.id.loading)
         status = findViewById(R.id.status)
+        backdrop = findViewById(R.id.heroBackdrop)
+        sidebar = findViewById(R.id.sidebar)
 
         val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 40) }
-        rowsAdapter = RowsAdapter(pool, { row, done -> loadMoreTiles(row, done) }) { openTile(this, it) }
-        rowsView.layoutManager = AlignedLayoutManager(this, 0).apply { initialPrefetchItemCount = 2 }
+        rowsAdapter = RowsAdapter(pool, { row, done -> loadMoreTiles(row, done) },
+            onClick = { openTile(this, it) }, onPlay = { playTile(this, it) }, onHero = ::showHero)
+        rowsView.layoutManager = AlignedLayoutManager(this, dp(63), dp(40)).apply { initialPrefetchItemCount = 2 }
         rowsView.adapter = rowsAdapter
         rowsView.setHasFixedSize(true)
         rowsView.itemAnimator = null
         rowsView.setItemViewCacheSize(4)
+        rowsView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { syncBackdrop() }
+        })
 
         gridAdapter = CardAdapter(onNearEnd = {
             gridRow?.let { r -> loadMoreTiles(r) { old, added -> if (gridRow === r) gridAdapter.appended(old, added) } }
@@ -117,18 +130,14 @@ class MainActivity : ComponentActivity() {
         gridView.itemAnimator = null
         gridView.setRecycledViewPool(pool)
 
-        buildTabs()
-        select(sections[0])
-        tabViews[0].requestFocus()
+        buildMenu()
+        select(home)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val focus = currentFocus
-                if (focus != null && tabViews.none { it === focus }) {
-                    // From the catalog, Back returns to the menu first, then leaves.
-                    rowsView.scrollToPosition(0)
-                    gridView.scrollToPosition(0)
-                    tabViews[sections.indexOf(current).coerceAtLeast(0)].requestFocus()
+                if (!sidebar.hasFocus() && currentFocus != null) {
+                    // From the catalog, Back opens the menu first, then leaves.
+                    sidebar.focusSelected()
                 } else {
                     finish()
                 }
@@ -141,53 +150,43 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         keyLimiter.drop(event) || super.dispatchKeyEvent(event)
 
-    private fun buildTabs() {
-        val bar = findViewById<LinearLayout>(R.id.tabs)
+    private fun buildMenu() {
+        val scrim = findViewById<View>(R.id.menuScrim)
         for (s in sections) {
-            val tv = TextView(this).apply {
-                text = s.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(ContextCompat.getColorStateList(this@MainActivity, R.drawable.tab_text))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.tab_bg)
-                setPadding(dp(16), dp(7), dp(16), dp(7))
-                isFocusable = true
-                isClickable = true
-                setOnFocusChangeListener { _, has ->
-                    if (has && s.action == null) {
-                        // Wait until the D-pad settles so passing over a tab doesn't load it.
-                        pendingSelect?.let(uiHandler::removeCallbacks)
-                        pendingSelect = Runnable { select(s) }.also { uiHandler.postDelayed(it, 250) }
-                    }
-                }
-                setOnClickListener {
-                    if (s.action != null) startActivity(Intent(this@MainActivity, s.action))
-                    else {
-                        select(s)
-                        (if (s.grid) gridView else rowsView).let { v -> v.post { v.requestFocus() } }
-                    }
+            sidebar.add(s.icon, s.label, s.atBottom) {
+                if (s.action != null) startActivity(Intent(this, s.action))
+                else {
+                    val same = current === s
+                    select(s)
+                    if (same) { rowsView.scrollToPosition(0); gridView.scrollToPosition(0) }
+                    focusContent()
                 }
             }
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.marginEnd = dp(6)
-            bar.addView(tv, lp)
-            tabViews += tv
         }
-        // Keep focus inside the bar at its ends instead of wrapping into the catalog.
-        tabViews.first().nextFocusLeftId = View.NO_ID
-        tabViews.forEach { it.id = View.generateViewId() }
-        tabViews.first().nextFocusLeftId = tabViews.first().id
-        tabViews.last().nextFocusRightId = tabViews.last().id
+        sidebar.onExpand = { open -> scrim.visibility = if (open) View.VISIBLE else View.GONE }
+        sidebar.exitRight = {
+            lastContent?.takeIf { it.isAttachedToWindow && it.isShown }
+                ?: (if (gridView.isShown) gridView else rowsView).let { v -> v.focusedChild ?: v.getChildAt(0) }
+        }
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (now != null && !sidebar.hasFocus()) lastContent = now
+        }
+    }
+
+    private fun focusContent() {
+        val v = if (current?.grid == true) gridView else rowsView
+        v.post { if (v.isShown) v.requestFocus() }
     }
 
     override fun onResume() {
         super.onResume()
-        if (current == sections[0]) loaded[sections[0].screenId]?.let { showRows(sections[0], it, keepFocus = true) }
+        refreshLocalRows()
     }
 
     private fun select(s: Section) {
         if (current === s) return
         current = s
-        tabViews.forEachIndexed { i, tv -> tv.isSelected = sections[i] === s }
+        sidebar.select(sections.indexOf(s))
         loadJob?.cancel()
         val id = s.screenId ?: return
         loaded[id]?.let { showRows(s, it); return }
@@ -195,6 +194,7 @@ class MainActivity : ComponentActivity() {
         gridView.visibility = View.GONE
         status.visibility = View.GONE
         loading.visibility = View.VISIBLE
+        syncBackdrop()
         loadJob = lifecycleScope.launch {
             try {
                 val rows = loadScreen(s)
@@ -238,45 +238,106 @@ class MainActivity : ComponentActivity() {
         return json
     }
 
-    private fun showRows(s: Section, rows: List<Row>, keepFocus: Boolean = false) {
+    private fun showRows(s: Section, rows: List<Row>) {
         loading.visibility = View.GONE
         if (rows.isEmpty()) { showError("Tady zatím nic není."); return }
         status.visibility = View.GONE
+        val hadFocus = currentFocus != null && !sidebar.hasFocus()
         if (s.grid) {
             rowsView.visibility = View.GONE
             gridView.visibility = View.VISIBLE
-            val row = rows.maxBy { it.tiles.size }
+            val row = rows.filter { it.kind == RowKind.ROW }.maxByOrNull { it.tiles.size } ?: rows.first()
             gridRow = row
             gridAdapter.submit(row.tiles.toList())
             gridView.scrollToPosition(0)
         } else {
             gridView.visibility = View.GONE
             rowsView.visibility = View.VISIBLE
-            val list = if (s === sections[0]) withContinueRow(rows) else rows
-            if (keepFocus) {
-                if (rowsAdapter.rows.firstOrNull()?.id == "continue" || list.firstOrNull()?.id == "continue") {
-                    val hadFocus = rowsView.hasFocus()
-                    rowsAdapter.submit(list)
-                    if (hadFocus) rowsView.post { rowsView.scrollToPosition(0); rowsView.post { rowsView.requestFocus() } }
-                }
-                return
-            }
-            rowsAdapter.submit(list)
+            rowsAdapter.submit(if (s === home) withLocalRows(rows) else rows)
             rowsView.scrollToPosition(0)
+        }
+        syncBackdrop()
+        if (firstShow || currentFocus == null || hadFocus) focusContent()
+        firstShow = false
+    }
+
+    /** Adds the on-device rows ("Rozkoukané", "Chci vidět") right below the large picture. */
+    private fun withLocalRows(rows: List<Row>): List<Row> {
+        val base = rows.filter { it.id != "continue" && it.id != "want" }
+        val local = buildList {
+            app.watch.tiles().takeIf { it.isNotEmpty() }?.let { add(Row("continue", "Rozkoukané", it.toMutableList(), null)) }
+            app.want.tiles().takeIf { it.isNotEmpty() }?.let { add(Row("want", "Chci vidět", it.toMutableList(), null)) }
+        }
+        val heroCount = base.takeWhile { it.kind == RowKind.HERO }.size
+        return base.take(heroCount) + local + base.drop(heroCount)
+    }
+
+    /** After returning from a film, updates the local rows without losing the user's place. */
+    private fun refreshLocalRows() {
+        if (current !== home) return
+        val base = loaded[home.screenId] ?: return
+        val list = withLocalRows(base)
+        fun sig(rs: List<Row>) = rs.filter { it.id == "continue" || it.id == "want" }
+            .joinToString("|") { r -> r.id + ":" + r.tiles.joinToString(",") { "${it.id}/${it.progress}" } }
+        if (sig(list) == sig(rowsAdapter.rows)) return
+        val lm = rowsView.layoutManager as LinearLayoutManager
+        val focusedRow = rowsView.focusedChild?.let { rowsView.getChildAdapterPosition(it) }?.takeIf { it >= 0 }
+        val rowId = focusedRow?.let { rowsAdapter.rows.getOrNull(it)?.id }
+        val inner = (focusedRow?.let { rowsView.findViewHolderForAdapterPosition(it) } as? RowHolder)
+            ?.let { h -> h.list.focusedChild?.let { h.list.getChildAdapterPosition(it) } } ?: 0
+        rowsAdapter.submit(list)
+        syncBackdrop()
+        val target = list.indexOfFirst { it.id == rowId }
+        if (rowId == null || target < 0) return
+        lm.scrollToPositionWithOffset(target, if (target == 0) 0 else dp(63))
+        rowsView.post {
+            val h = rowsView.findViewHolderForAdapterPosition(target)
+            if (h is RowHolder) {
+                val n = h.adapter.itemCount
+                if (n == 0) return@post
+                val pos = inner.coerceIn(0, n - 1)
+                h.list.scrollToPosition(pos)
+                h.list.post { h.list.layoutManager?.findViewByPosition(pos)?.requestFocus() ?: h.list.requestFocus() }
+            } else {
+                h?.itemView?.requestFocus()
+            }
         }
     }
 
-    private fun withContinueRow(rows: List<Row>): List<Row> {
-        val watching = app.watch.tiles()
-        val base = rows.filter { it.id != "continue" }
-        return if (watching.isEmpty()) base
-        else listOf(Row("continue", "Pokračovat ve sledování", watching.toMutableList(), null)) + base
+    private fun showHero(tile: Tile) {
+        val url = tile.backdrop ?: tile.image ?: return
+        if (url == heroUrl) return
+        heroUrl = url
+        val dm = resources.displayMetrics
+        // Half the panel resolution under heavy fades: nobody sees the difference, and it costs
+        // a quarter of the memory and decode time.
+        val w = dm.widthPixels / 2
+        val h = dm.heightPixels / 2
+        backdrop.load(url) {
+            size(w, h)
+            transformations(Shade(w, h, Shade.Kind.HERO, ContextCompat.getColor(this@MainActivity, R.color.bg)))
+            crossfade(false)
+        }
+    }
+
+    /** The backdrop scrolls away with the large picture and is not drawn at all below it. */
+    private fun syncBackdrop() {
+        val top = (rowsView.layoutManager as LinearLayoutManager).findViewByPosition(0)
+        val show = rowsView.visibility == View.VISIBLE && top != null &&
+            rowsAdapter.rows.firstOrNull()?.kind == RowKind.HERO && top.top > -dp(HERO_H) / 2
+        if (show) {
+            backdrop.translationY = top!!.top.toFloat()
+            backdrop.visibility = View.VISIBLE
+        } else if (backdrop.visibility != View.GONE) {
+            backdrop.visibility = View.GONE
+        }
     }
 
     private fun showError(msg: String) {
         loading.visibility = View.GONE
         rowsView.visibility = View.INVISIBLE
         gridView.visibility = View.GONE
+        syncBackdrop()
         status.text = msg
         status.visibility = View.VISIBLE
     }

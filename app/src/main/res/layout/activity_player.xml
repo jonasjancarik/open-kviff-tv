@@ -39,7 +39,7 @@
         android:paddingEnd="18dp"
         android:paddingBottom="8dp"
         android:textColor="@color/text"
-        android:textSize="20sp"
+        android:textSize="12sp"
         android:visibility="gone" />
 
     <LinearLayout
@@ -58,11 +58,11 @@
             android:gravity="center"
             android:maxWidth="640dp"
             android:textColor="@color/text"
-            android:textSize="20sp" />
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/errorAction"
-            style="@style/TvButton"
+            style="@style/TvButton.Primary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"

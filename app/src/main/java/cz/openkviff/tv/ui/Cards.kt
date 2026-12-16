@@ -13,7 +13,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.os.SystemClock
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -32,37 +31,45 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import cz.openkviff.tv.R
 import cz.openkviff.tv.api.Row
+import cz.openkviff.tv.api.RowKind
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.TileType
 
-fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
-
-const val CARD_RADIUS = 6
-
 const val CARD_W = 200
-const val CARD_IMG_H = 113
-const val CARD_MARGIN = 8
+const val CARD_IMG_H = 116
+const val CARD_RADIUS = 3
+/** Room for the focus ring just outside the poster. */
+const val CARD_RING = 2.5f
+/** Space between two posters. */
+const val CARD_GAP = 15
 
 fun openTile(ctx: Context, tile: Tile) {
     val cls = if (tile.type == TileType.TAG) GridActivity::class.java else DetailActivity::class.java
     ctx.startActivity(tile.putInto(Intent(ctx, cls)))
 }
 
+fun playTile(ctx: Context, tile: Tile) {
+    if (tile.type == TileType.TAG) return openTile(ctx, tile)
+    ctx.startActivity(tile.putInto(Intent(ctx, PlayerActivity::class.java)).putExtra("resume", true))
+}
+
 /** A poster card built in code (cheaper than inflating XML hundreds of times). */
-class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextView, val progress: View) :
-    RecyclerView.ViewHolder(root) {
+class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextView, val progress: View,
+                 private val imgW: Int, private val imgH: Int) : RecyclerView.ViewHolder(root) {
     var tile: Tile? = null
 
     companion object {
-        fun create(ctx: Context): CardHolder {
-            val w = ctx.dp(CARD_W)
+        fun create(ctx: Context, wDp: Int = CARD_W, hDp: Int = CARD_IMG_H, gapDp: Int = CARD_GAP): CardHolder {
+            val ring = ctx.dp(CARD_RING)
+            val imgW = ctx.dp(wDp)
+            val imgH = ctx.dp(hDp)
+            val boxW = imgW + 2 * ring
             val root = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 isFocusable = true
                 isClickable = true
-                layoutParams = RecyclerView.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    val m = ctx.dp(CARD_MARGIN)
-                    setMargins(m, 0, m, m)
+                layoutParams = RecyclerView.LayoutParams(boxW, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = ctx.dp(gapDp) - 2 * ring
                 }
             }
             val box = FrameLayout(ctx).apply {
@@ -72,29 +79,28 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
                 foreground = LayerDrawable(arrayOf(
                     CornerMask(ctx, ctx.dp(CARD_RADIUS)),
                     ContextCompat.getDrawable(ctx, R.drawable.card_focus),
-                ))
+                )).apply { setLayerInset(0, ring, ring, ring, ring) }
             }
             val image = ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            box.addView(image, FrameLayout.LayoutParams(w, ctx.dp(CARD_IMG_H)))
+            box.addView(image, FrameLayout.LayoutParams(imgW, imgH).apply { setMargins(ring, ring, ring, ring) })
             val progress = View(ctx).apply {
                 setBackgroundColor(ContextCompat.getColor(ctx, R.color.accent))
                 visibility = View.GONE
             }
-            box.addView(progress, FrameLayout.LayoutParams(0, ctx.dp(4), Gravity.BOTTOM or Gravity.START))
-            root.addView(box, LinearLayout.LayoutParams(w, ctx.dp(CARD_IMG_H)))
+            box.addView(progress, FrameLayout.LayoutParams(0, ctx.dp(3), Gravity.BOTTOM or Gravity.START)
+                .apply { setMargins(ring, 0, 0, ring) })
+            root.addView(box, LinearLayout.LayoutParams(boxW, imgH + 2 * ring))
             val title = TextView(ctx).apply {
-                isDuplicateParentStateEnabled = true
-                setTextColor(ContextCompat.getColorStateList(ctx, R.drawable.card_title))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                wideText(8f)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(ctx.dp(2), ctx.dp(5), ctx.dp(2), 0)
+                setPadding(0, ctx.dp(8), 0, 0)
             }
-            root.addView(title, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
-            return CardHolder(root, image, title, progress)
+            root.addView(title, LinearLayout.LayoutParams(boxW, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return CardHolder(root, image, title, progress, imgW, imgH)
         }
     }
 
@@ -104,7 +110,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
         root.contentDescription = t.title
         if (t.progress > 0f) {
             progress.visibility = View.VISIBLE
-            progress.layoutParams.width = (root.context.dp(CARD_W) * t.progress).toInt().coerceAtLeast(1)
+            progress.layoutParams.width = (imgW * t.progress).toInt().coerceAtLeast(1)
             progress.requestLayout()
         } else {
             progress.visibility = View.GONE
@@ -116,7 +122,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
                 error(surface(ctx).asImage())
                 // Decode straight to the card size: about half the pixels of the source,
                 // so less to decode and upload while the list is moving.
-                size(ctx.dp(CARD_W), ctx.dp(CARD_IMG_H))
+                size(imgW, imgH)
                 precision(Precision.EXACT)
                 crossfade(false)
             }
@@ -145,9 +151,10 @@ class CornerMask(ctx: Context, private val r: Int) : Drawable() {
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     companion object {
-        private var cache: Pair<Int, Array<Bitmap>>? = null
+        private val cache = HashMap<Long, Array<Bitmap>>()
         fun cornerBitmaps(r: Int, color: Int): Array<Bitmap> {
-            cache?.let { if (it.first == r) return it.second }
+            val key = (r.toLong() shl 32) or (color.toLong() and 0xFFFFFFFFL)
+            cache[key]?.let { return it }
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
             val out = Array(4) { i ->
                 Bitmap.createBitmap(r, r, Bitmap.Config.ARGB_8888).also { bmp ->
@@ -163,22 +170,18 @@ class CornerMask(ctx: Context, private val r: Int) : Drawable() {
                     c.drawPath(path, p)
                 }
             }
-            cache = r to out
+            cache[key] = out
             return out
         }
     }
 }
 
-private fun surface(ctx: Context) = ColorDrawable(ContextCompat.getColor(ctx, R.color.surface))
+fun surface(ctx: Context) = ColorDrawable(ContextCompat.getColor(ctx, R.color.surface))
 
-class CardAdapter(
-    private val onNearEnd: (() -> Unit)? = null,
-    private val onClick: (Tile) -> Unit,
-) : RecyclerView.Adapter<CardHolder>() {
+/** Common base for lists of tiles that page in more items near their end. */
+abstract class TileAdapter<VH : RecyclerView.ViewHolder>(private val onNearEnd: (() -> Unit)?) : RecyclerView.Adapter<VH>() {
     var items: List<Tile> = emptyList()
         private set
-
-    init { setHasStableIds(false) }
 
     fun submit(list: List<Tile>) {
         items = list
@@ -192,6 +195,15 @@ class CardAdapter(
 
     override fun getItemCount() = items.size
 
+    protected fun nearEnd(holder: VH, position: Int) {
+        if (onNearEnd != null && position >= items.size - 6) holder.itemView.post { onNearEnd.invoke() }
+    }
+}
+
+class CardAdapter(
+    onNearEnd: (() -> Unit)? = null,
+    private val onClick: (Tile) -> Unit,
+) : TileAdapter<CardHolder>(onNearEnd) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CardHolder =
         CardHolder.create(parent.context).also { h ->
             h.root.setOnClickListener { h.tile?.let(onClick) }
@@ -199,7 +211,7 @@ class CardAdapter(
 
     override fun onBindViewHolder(holder: CardHolder, position: Int) {
         holder.bind(items[position])
-        if (onNearEnd != null && position >= items.size - 6) holder.root.post { onNearEnd.invoke() }
+        nearEnd(holder, position)
     }
 
     override fun onViewRecycled(holder: CardHolder) {
@@ -209,12 +221,17 @@ class CardAdapter(
 }
 
 /** Keeps the focused row at a fixed height on screen instead of creeping along the edge. */
-class AlignedLayoutManager(ctx: Context, private val offsetPx: Int) :
+class AlignedLayoutManager(ctx: Context, private val offsetPx: Int, private val bannerOffsetPx: Int = offsetPx) :
     LinearLayoutManager(ctx, VERTICAL, false) {
     override fun requestChildRectangleOnScreen(
         parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focusedChildVisible: Boolean,
     ): Boolean {
-        val dy = getDecoratedTop(child) - parent.paddingTop - offsetPx
+        val target = when {
+            getPosition(child) == 0 -> 0
+            getItemViewType(child) == RowKind.BANNERS.ordinal -> bannerOffsetPx
+            else -> offsetPx
+        }
+        val dy = getDecoratedTop(child) - parent.paddingTop - target
         if (dy == 0) return false
         // Holding the D-pad queues many moves; jump instead of stacking smooth scrolls.
         if (immediate || parent.scrollState != RecyclerView.SCROLL_STATE_IDLE) parent.scrollBy(0, dy)
@@ -227,7 +244,7 @@ class AlignedLayoutManager(ctx: Context, private val offsetPx: Int) :
 class RowLayoutManager(ctx: Context) : LinearLayoutManager(ctx, HORIZONTAL, false) {
     // Left/right always moves to the neighbouring card. If that card isn't laid out yet
     // (a held key outruns the scroll), stay put until the next repeat instead of letting
-    // Android pick the "nearest" view elsewhere, such as a menu tab.
+    // Android pick the "nearest" view elsewhere. Left from the first card opens the menu.
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
         val step = when (direction) {
             View.FOCUS_RIGHT -> 1
@@ -236,7 +253,8 @@ class RowLayoutManager(ctx: Context) : LinearLayoutManager(ctx, HORIZONTAL, fals
         }
         val item = findContainingItemView(focused) ?: return null
         val target = getPosition(item) + step
-        if (target !in 0 until itemCount) return focused
+        if (target < 0) return null
+        if (target >= itemCount) return focused
         return findViewByPosition(target) ?: focused
     }
 }
@@ -262,20 +280,24 @@ class KeyRepeatLimiter(private val gapMs: Long = 80) {
     }
 }
 
-/** One catalog row: a title and a horizontal list of cards. */
-class RowHolder(val root: LinearLayout, val title: TextView, val list: RecyclerView) : RecyclerView.ViewHolder(root) {
+/** One catalog row: a title and a horizontal list of cards or banners. */
+class RowHolder(val root: LinearLayout, val title: TextView?, val list: RecyclerView) : RecyclerView.ViewHolder(root) {
     var row: Row? = null
-    lateinit var adapter: CardAdapter
+    lateinit var adapter: TileAdapter<*>
 }
 
 class RowsAdapter(
     private val pool: RecyclerView.RecycledViewPool,
     private val loadMore: (Row, (oldSize: Int, added: List<Tile>) -> Unit) -> Unit,
     private val onClick: (Tile) -> Unit,
-) : RecyclerView.Adapter<RowHolder>() {
+    private val onPlay: (Tile) -> Unit,
+    /** Called with the large picture's film whenever it is shown, so the screen can draw its backdrop. */
+    private val onHero: (Tile) -> Unit,
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     var rows: List<Row> = emptyList()
         private set
     private val scrollState = HashMap<String, Pair<Int, Int>>()
+    private val bannerPool = RecyclerView.RecycledViewPool()
 
     fun submit(list: List<Row>) {
         rows = list
@@ -284,56 +306,67 @@ class RowsAdapter(
 
     override fun getItemCount() = rows.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RowHolder {
+    override fun getItemViewType(position: Int) = rows[position].kind.ordinal
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val ctx = parent.context
+        if (viewType == RowKind.HERO.ordinal) return HeroHolder.create(ctx, onPlay)
+        val banners = viewType == RowKind.BANNERS.ordinal
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setPadding(0, ctx.dp(6), 0, ctx.dp(4))
+            setPadding(0, 0, 0, ctx.dp(if (banners) 30 else 34))
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         }
-        val title = TextView(ctx).apply {
-            setTextColor(ContextCompat.getColor(ctx, R.color.text))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setPadding(ctx.dp(48), 0, 0, ctx.dp(8))
+        val title = if (banners) null else TextView(ctx).apply {
+            wideText(8f, R.color.text_dim)
+            letterSpacing = 0.03f
+            setPadding(ctx.dp(CONTENT_START), 0, 0, ctx.dp(5))
             maxLines = 1
-        }
-        root.addView(title)
+        }.also { root.addView(it) }
         val list = RecyclerView(ctx).apply {
             layoutManager = RowLayoutManager(ctx).apply {
-                initialPrefetchItemCount = 5
+                initialPrefetchItemCount = if (banners) 2 else 5
                 recycleChildrenOnDetach = true
             }
-            setRecycledViewPool(pool)
+            setRecycledViewPool(if (banners) bannerPool else pool)
             setHasFixedSize(true)
             itemAnimator = null
             clipToPadding = false
-            setPadding(ctx.dp(40), 0, ctx.dp(40), 0)
+            setPadding(ctx.dp(CONTENT_START), 0, ctx.dp(CONTENT_START), 0)
             isFocusable = false
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val holder = RowHolder(root, title, list)
-        holder.adapter = CardAdapter(onNearEnd = {
-            val r = holder.row ?: return@CardAdapter
-            loadMore(r) { old, added -> if (holder.row === r) holder.adapter.appended(old, added) }
-        }, onClick = onClick)
+        val more: () -> Unit = {
+            holder.row?.let { r ->
+                loadMore(r) { old, added -> if (holder.row === r) holder.adapter.appended(old, added) }
+            }
+        }
+        holder.adapter = if (banners) BannerAdapter(more, onPlay) else CardAdapter(more, onClick)
         list.adapter = holder.adapter
         return holder
     }
 
-    override fun onBindViewHolder(holder: RowHolder, position: Int) {
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val row = rows[position]
+        if (holder is HeroHolder) {
+            row.tiles.firstOrNull()?.let { holder.bind(it); onHero(it) }
+            return
+        }
+        holder as RowHolder
         holder.row = row
-        holder.title.text = row.title
+        holder.title?.text = row.title.upper()
         holder.adapter.submit(row.tiles.toList())
         val lm = holder.list.layoutManager as LinearLayoutManager
         val saved = scrollState[row.id]
         if (saved != null) lm.scrollToPositionWithOffset(saved.first, saved.second) else lm.scrollToPosition(0)
     }
 
-    override fun onViewRecycled(holder: RowHolder) {
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        if (holder !is RowHolder) return
         val row = holder.row ?: return
         val lm = holder.list.layoutManager as LinearLayoutManager
         val first = lm.findFirstVisibleItemPosition()

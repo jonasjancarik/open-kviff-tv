@@ -17,9 +17,9 @@
             android:id="@+id/heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="@font/archivo_expanded_bold"
             android:textColor="@color/text"
-            android:textSize="30sp"
-            android:textStyle="bold" />
+            android:textSize="22sp" />
 
         <TextView
             android:id="@+id/body"
@@ -28,7 +28,7 @@
             android:layout_marginTop="14dp"
             android:lineSpacingMultiplier="1.2"
             android:textColor="@color/text_dim"
-            android:textSize="18sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/code"
@@ -37,8 +37,8 @@
             android:layout_marginTop="20dp"
             android:fontFamily="monospace"
             android:letterSpacing="0.12"
-            android:textColor="@color/accent"
-            android:textSize="54sp"
+            android:textColor="@color/text"
+            android:textSize="44sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -50,7 +50,7 @@
 
             <Button
                 android:id="@+id/primary"
-                style="@style/TvButton"
+                style="@style/TvButton.Primary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
         </LinearLayout>

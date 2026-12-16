@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The play pill on a banner: grey until the banner is focused, then like btn_primary. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:drawable="@drawable/btn_primary" />
+    <item><inset android:inset="4dp"><shape><solid android:color="#B3202837" /><corners android:radius="100dp" /></shape></inset></item>
+</selector>
