@@ -102,9 +102,10 @@ class BannerHolder(val root: FrameLayout, val image: ImageView, val title: TextV
         if (url == null) {
             image.dispose(); image.setImageDrawable(surface(ctx)); return
         }
-        // Two thirds of the panel resolution, with the left fade painted in while decoding.
-        val bw = w * 2 / 3
-        val bh = h * 2 / 3
+        // Half the panel resolution, with the left fade painted in while decoding: a banner
+        // scrolls in as one texture upload, and a smaller one keeps that frame on time.
+        val bw = w / 2
+        val bh = h / 2
         image.load(url) {
             placeholder(surface(ctx).asImage())
             error(surface(ctx).asImage())

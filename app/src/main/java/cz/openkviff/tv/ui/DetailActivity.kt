@@ -30,6 +30,8 @@ class DetailActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_detail)
+        window.setBackgroundDrawable(PanelBackground(
+            ContextCompat.getColor(this, R.color.outside), ContextCompat.getColor(this, R.color.bg), dp(640)))
         tile = Tile.from(intent)
 
         findViewById<TextView>(R.id.title).text = tile.title

@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <!-- The large picture behind the top of the home screen. Its fades are painted into
-         the bitmap, so this is the only layer drawn behind the catalog. -->
+         the bitmap, and the page colour is not painted underneath it (see PageBackground),
+         so the top of the screen is filled once, not twice. Height is set in code. -->
     <ImageView
         android:id="@+id/heroBackdrop"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:visibility="gone" />

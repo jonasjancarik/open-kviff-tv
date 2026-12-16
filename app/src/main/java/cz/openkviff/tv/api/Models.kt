@@ -79,7 +79,7 @@ fun formatDuration(ms: Long): String? {
     if (totalMin < 1) return "${ms / 1000} s"
     val h = totalMin / 60
     val m = totalMin % 60
-    return if (h > 0) "$h h $m min" else "$m min"
+    return if (h > 0) "${h}h ${m}min" else "${m}min"
 }
 
 fun formatClock(ms: Long): String {

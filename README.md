@@ -6,11 +6,13 @@ Aplikace s KVIFF.TV nijak nesouvisí a nepoužívá jeho logo. Používá stejn�
 
 ## Co umí
 
-- Katalog: Domů, Filmy, Kolekce, Děti, Videa zdarma. Řádky i mřížky se načítají postupně.
-- Detail filmu s popisem, délkou a věkovou hranicí.
+- Vzhled podle oficiální aplikace: menu s ikonami po levé straně, velký obraz s tlačítkem Přehrát nahoře na domovské obrazovce, řádky plakátů, široké bannery mezi řádky a detail filmu jako panel uprostřed obrazovky.
+- Katalog: Domů, Filmy, Kolekce, Děti, Videa. Řádky i mřížky se načítají postupně.
+- Detail filmu s popisem, délkou, věkovou hranicí a podobnými filmy.
+- Seznam „Chci vidět“: film si uložíte v detailu a najdete ho na domovské obrazovce. Seznam je uložený jen v televizi.
 - Hledání.
 - Přehrávání DASH (H.264) s hardwarovým dekodérem a adaptivní kvalitou do 1080p. Filmy z předplatného jdou přes Widevine.
-- Řádek „Pokračovat ve sledování“: aplikace si pamatuje, kde jste skončili.
+- Řádek „Rozkoukané“: aplikace si pamatuje, kde jste skončili.
 - Přetáčení šipkami vlevo/vpravo. Při podržení se krok zvětšuje z 10 s na 30 s a pak na 60 s.
 - Titulky. Aplikace si pamatuje poslední volbu.
 - Přihlášení kódem: Účet → Získat přihlašovací kód, pak kód zadáte na https://kviff.tv/pair.
@@ -25,32 +27,38 @@ Při ladění rychlosti platila tato pravidla:
 - Šipka doleva a doprava vždy přejde na sousední kartu. Když ji podržené tlačítko předběhne, fokus počká, místo aby odskočil do menu.
 - Při podržené šipce se zpracuje nejvýš jeden posun za 80 ms, aby TV stíhala vykreslovat.
 - Obsah obrazovek se ukládá na disk a hned po startu se zobrazí z cache. Na pozadí se pak obnoví.
+- Pozadí za velkým obrazem, bannery a detail mají ztmavení a přechody vpečené do bitmapy už při dekódování. Na obrazovce se tak kreslí jedna obyčejná bitmapa místo obrázku a vrstev přechodů. Pozadí domovské obrazovky má poloviční rozlišení a po sjetí k řádkům se přestane kreslit úplně.
+- Menu se otevírá bez animace: jen se ukážou popisky a jeden přechod. Šipka doleva z katalogu vede vždy na aktuální sekci.
+- Okno detailu je neprůhledné, takže se pod ním nepřekresluje katalog.
+- Nadpisy a tlačítka používají písmo Archivo v rozšířené šířce (licence SIL OFL, viz `third_party/archivo`). Je ořezané na znaky češtiny a má 30 kB. Oficiální aplikace používá placené písmo GT America, to tu není.
 - Kód je zmenšený přes R8 a má baseline profil.
 
 Na Philips TPM171E (displej 50 Hz):
 
-- Release APK má 1,5 MB.
-- Studený start trvá 0,37–0,58 s, katalog i s obrázky je na obrazovce za 1,5–1,7 s.
-- Aplikace zabere 22–35 MB paměti (PSS).
-- Podržená šipka doleva nebo doprava běží 50 snímků/s s 0–3 % pomalých snímků. Podržená šipka dolů má asi 30 % pomalých snímků, nahoru 5 %.
+- Release APK má 1,6 MB.
+- Katalog i s obrázky a velkým obrazem nahoře je na obrazovce za 1,9–2,4 s od spuštění.
+- Aplikace zabere 25–36 MB paměti (PSS).
+- Podržená šipka doleva nebo doprava běží kolem 49 snímků/s, pomalých snímků je 8–43 %. Podržená šipka dolů má 33–42 % pomalých snímků, nahoru 27–43 %.
 - Přehrávání běží přes OMX.MTK.VIDEO.DECODER.AVC s Widevine L1.
+
+Vzhled podle oficiální aplikace něco stojí. Proti předchozí jednodušší verzi (horní lišta, bez velkého obrazu a bannerů) stouply pomalé snímky při procházení z 26 % na 39 %. Hlavní podíl mají široké bannery: každý při najetí nahrává do grafické paměti velký obrázek. Pomohlo, že se pod velkým obrazem nekreslí barva pozadí a bannery mají poloviční rozlišení (předtím 43 %).
 
 ## Srovnání s oficiální aplikací
 
 Měřeno 16. 12. 2026 na stejné televizi (Philips TPM171E, Android 8) proti oficiální aplikaci KVIFF.TV 3.2.4 (React Native). Obě aplikace se pětkrát spustily a pokaždé prošly stejnou trasu: z řádku „Nejnovější filmy“ dolů přes tři řádky, v každém 12× šipka doprava, a pak podržené šipky do všech čtyř směrů. Klávesy se posílaly přímo do ovladače dálkového ovládání. Čísla jsou mediány.
 
-| | Oficiální 3.2.4 | Open KVIFF 0.1 |
-|---|---|---|
-| Spuštění do katalogu s obrázky | 18,1 s (12,0 s výběr profilu + 6,1 s domovská obrazovka) | 1,7 s (první obrazovka za 0,6 s) |
-| Čas procesoru při startu | 37,9 s | 3,4 s |
-| Paměť po startu / po procházení | 181 MB / 243 MB | 22 MB / 33 MB |
-| Pomalé snímky při procházení | 98,6 % | 26 % |
-| Doba snímku (medián / 90 % / 99 %) | 38 / 65 / 125 ms | 15 / 27 / 48 ms |
-| Vykreslené snímky na stejnou trasu | 300 | 386 |
-| Pomalé snímky při podržených šipkách | 99–100 % (medián 48 ms) | 38 % (medián 16 ms) |
-| Velikost instalace (APK) | 45 MB | 1,5 MB |
+| | Oficiální 3.2.4 | Open KVIFF, vzhled jako oficiální | Open KVIFF, předchozí jednoduchý vzhled |
+|---|---|---|---|
+| Spuštění do katalogu s obrázky | 18,1 s (12,0 s výběr profilu + 6,1 s domovská obrazovka) | 2,1 s | 1,7 s |
+| Čas procesoru při startu | 37,9 s | 3,1 s | 3,4 s |
+| Paměť po startu / po procházení | 181 MB / 243 MB | 28 MB / 36 MB | 22 MB / 33 MB |
+| Pomalé snímky při procházení | 98,6 % | 39 % | 26 % |
+| Doba snímku (medián / 90 % / 99 %) | 38 / 65 / 125 ms | 16 / 31 / 61 ms | 15 / 27 / 48 ms |
+| Vykreslené snímky na stejnou trasu | 300 | 399 | 386 |
+| Pomalé snímky při podržených šipkách | 99–100 % (medián 48 ms) | 41 % (medián 16 ms) | 38 % (medián 16 ms) |
+| Velikost instalace (APK) | 45 MB | 1,6 MB | 1,5 MB |
 
-Displej běží na 50 Hz, takže snímek nad 20 ms je pro oko trhnutí. Oficiální aplikace má ve startu navíc obrazovku výběru profilu. Do času se nezapočítává, jak dlouho člověk váhá s potvrzením. Čísla Open KVIFF jsou z verze s opraveným fokusem a omezením opakování kláves. U oficiální aplikace se podržená šipka ve 3 z 5 kol dostala do bočního menu, proto ten řádek bere jen kola, kde se katalog opravdu posouval.
+Displej běží na 50 Hz, takže snímek nad 20 ms je pro oko trhnutí. Oficiální aplikace má ve startu navíc obrazovku výběru profilu. Do času se nezapočítává, jak dlouho člověk váhá s potvrzením. Nový vzhled prochází stejné řádky jako oficiální aplikace, včetně širokých bannerů. Předchozí jednoduchý vzhled je kreslil jako běžné řádky karet. U oficiální aplikace se podržená šipka ve 3 z 5 kol dostala do bočního menu, proto ten řádek bere jen kola, kde se katalog opravdu posouval.
 
 ## Sestavení a instalace
 

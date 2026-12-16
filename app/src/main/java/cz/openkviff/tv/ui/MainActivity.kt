@@ -94,6 +94,10 @@ class MainActivity : ComponentActivity() {
     private var gridRow: Row? = null
     private var loadJob: Job? = null
     private var heroUrl: String? = null
+    private var heroReady = false
+    private val page = PageBackground()
+    /** The backdrop covers this share of the screen; below it the fade has reached the page colour. */
+    private val heroShare = 0.74f
     /** The last focused view in the catalog, so Right from the menu returns to it. */
     private var lastContent: View? = null
     /** Until the first catalog is shown, focus goes to it rather than staying in the menu. */
@@ -108,6 +112,11 @@ class MainActivity : ComponentActivity() {
         status = findViewById(R.id.status)
         backdrop = findViewById(R.id.heroBackdrop)
         sidebar = findViewById(R.id.sidebar)
+        // The page colour is painted by the root view, and only where the backdrop isn't.
+        page.color = ContextCompat.getColor(this, R.color.bg)
+        findViewById<View>(R.id.root).background = page
+        window.setBackgroundDrawable(null)
+        backdrop.layoutParams.height = (resources.displayMetrics.heightPixels * heroShare).toInt()
 
         val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 40) }
         rowsAdapter = RowsAdapter(pool, { row, done -> loadMoreTiles(row, done) },
@@ -308,6 +317,8 @@ class MainActivity : ComponentActivity() {
         val url = tile.backdrop ?: tile.image ?: return
         if (url == heroUrl) return
         heroUrl = url
+        heroReady = false
+        syncBackdrop()
         val dm = resources.displayMetrics
         // Half the panel resolution under heavy fades: nobody sees the difference, and it costs
         // a quarter of the memory and decode time.
@@ -315,21 +326,24 @@ class MainActivity : ComponentActivity() {
         val h = dm.heightPixels / 2
         backdrop.load(url) {
             size(w, h)
-            transformations(Shade(w, h, Shade.Kind.HERO, ContextCompat.getColor(this@MainActivity, R.color.bg)))
+            transformations(Shade(w, h, Shade.Kind.HERO, page.color, outH = (h * heroShare).toInt()))
             crossfade(false)
+            listener(onSuccess = { _, _ -> if (heroUrl == url) { heroReady = true; syncBackdrop() } })
         }
     }
 
     /** The backdrop scrolls away with the large picture and is not drawn at all below it. */
     private fun syncBackdrop() {
         val top = (rowsView.layoutManager as LinearLayoutManager).findViewByPosition(0)
-        val show = rowsView.visibility == View.VISIBLE && top != null &&
+        val show = heroReady && rowsView.visibility == View.VISIBLE && top != null &&
             rowsAdapter.rows.firstOrNull()?.kind == RowKind.HERO && top.top > -dp(HERO_H) / 2
         if (show) {
             backdrop.translationY = top!!.top.toFloat()
             backdrop.visibility = View.VISIBLE
-        } else if (backdrop.visibility != View.GONE) {
-            backdrop.visibility = View.GONE
+            page.from(top.top + backdrop.layoutParams.height)
+        } else {
+            if (backdrop.visibility != View.GONE) backdrop.visibility = View.GONE
+            page.from(0)
         }
     }
 
@@ -341,4 +355,27 @@ class MainActivity : ComponentActivity() {
         status.text = msg
         status.visibility = View.VISIBLE
     }
+}
+
+/** The page colour, painted only below [top]; above it the backdrop already covers the screen. */
+private class PageBackground : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint()
+    var color: Int
+        get() = paint.color
+        set(v) { paint.color = v }
+    private var top = 0
+
+    fun from(y: Int) {
+        val v = y.coerceAtLeast(0)
+        if (v != top) { top = v; invalidateSelf() }
+    }
+
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds
+        if (top < b.bottom) c.drawRect(b.left.toFloat(), top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), paint)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
 }

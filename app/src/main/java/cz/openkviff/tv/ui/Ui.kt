@@ -61,15 +61,19 @@ fun TextView.startIcon(res: Int, sizeDp: Float, tint: ColorStateList? = textColo
  * decoded on a background thread. The screen then draws one plain bitmap instead of the
  * image plus gradient layers on top, which matters on a TV with little GPU fill rate.
  */
-class Shade(private val w: Int, private val h: Int, private val kind: Kind, private val bg: Int) : Transformation() {
+class Shade(
+    private val w: Int, private val h: Int, private val kind: Kind, private val bg: Int,
+    /** Keep only the top part of the image; below it the fade has already reached the page colour. */
+    private val outH: Int = h,
+) : Transformation() {
     enum class Kind { HERO, BANNER, DETAIL }
 
-    override val cacheKey = "shade-$kind-$w-$h-$bg"
+    override val cacheKey = "shade-$kind-$w-$h-$outH-$bg"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         // Blend in full colour (gradients over a 16-bit canvas come out grey on this TV),
         // then copy down to 16-bit with dithering so the dark fades don't band.
-        val work = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val work = Bitmap.createBitmap(w, outH, Bitmap.Config.ARGB_8888)
         val c = Canvas(work)
         val scale = maxOf(w / input.width.toFloat(), h / input.height.toFloat())
         val dw = input.width * scale
@@ -97,9 +101,32 @@ class Shade(private val w: Int, private val h: Int, private val kind: Kind, priv
                 solid(h * 0.97f)
             }
         }
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val out = Bitmap.createBitmap(w, outH, Bitmap.Config.RGB_565)
         Canvas(out).drawBitmap(work, 0f, 0f, Paint(Paint.DITHER_FLAG))
         work.recycle()
         return out
     }
+}
+
+/**
+ * A window background of three flat stripes: the dark surroundings and the panel in the
+ * middle. Each pixel is filled once, instead of the panel being painted over a full dark fill.
+ */
+class PanelBackground(private val outside: Int, private val panel: Int, private val panelW: Int) :
+    android.graphics.drawable.Drawable() {
+    private val paint = Paint()
+    override fun draw(c: Canvas) {
+        val b = bounds
+        val l = b.left + (b.width() - panelW) / 2f
+        val r = l + panelW
+        paint.color = outside
+        c.drawRect(b.left.toFloat(), b.top.toFloat(), l, b.bottom.toFloat(), paint)
+        c.drawRect(r, b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), paint)
+        paint.color = panel
+        c.drawRect(l, b.top.toFloat(), r, b.bottom.toFloat(), paint)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
 }
