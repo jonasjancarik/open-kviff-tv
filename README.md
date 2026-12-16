@@ -2,6 +2,17 @@
 
 Neoficiální, lehká aplikace KVIFF.TV pro Android TV. Používá stejné veřejné rozhraní jako web kviff.tv a je psaná tak, aby plynule běžela i na pomalých televizích s Androidem 8 (ladila se na Philips TPM171E: MediaTek MT5891, 1,8 GB RAM). Na takové televizi je katalog na obrazovce za 2 s a při procházení se trhá zhruba třetina snímků místo téměř všech, viz [srovnání](#srovnání-s-oficiální-aplikací).
 
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/home.jpg" alt="Domovská obrazovka s otevřeným menu"><br>Domů s otevřeným menu</td>
+<td width="50%"><img src="docs/screenshots/detail.jpg" alt="Detail filmu se záložkou Herci"><br>Detail filmu</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/search.jpg" alt="Hledání s výsledky nad klávesnicí"><br>Hledání</td>
+<td><img src="docs/screenshots/card-menu.jpg" alt="Nabídka po podržení OK na plakátu"><br>Nabídka po podržení OK na plakátu</td>
+</tr>
+</table>
+
 ## Instalace
 
 Aplikace není v Google Play. Stáhni APK z [vydání na GitHubu](https://github.com/jonasjancarik/open-kviff-tv/releases) a nainstaluj ho přes `adb install`, nebo ho do televize dostaň přes USB disk či aplikaci typu Downloader. Novější verze pak aplikace nabízí sama (nejvýš jednou denně) a stáhne je až po potvrzení. Poprvé je k tomu potřeba v nastavení televize povolit, aby Open KVIFF smělo instalovat aplikace.
