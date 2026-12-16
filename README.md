@@ -4,12 +4,16 @@ Neoficiální, lehká aplikace KVIFF.TV pro Android TV. Používá stejné veře
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/home.jpg" alt="Domovská obrazovka s otevřeným menu"><br>Domů s otevřeným menu</td>
-<td width="50%"><img src="docs/screenshots/detail.jpg" alt="Detail filmu se záložkou Herci"><br>Detail filmu</td>
+<td width="50%"><img src="docs/screenshots/home.jpg" alt="Domovská obrazovka"><br>Domů</td>
+<td width="50%"><img src="docs/screenshots/menu.jpg" alt="Menu se sekcemi nad mřížkou filmů"><br>Menu a sekce Filmy</td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/search.jpg" alt="Hledání s výsledky nad klávesnicí"><br>Hledání</td>
-<td><img src="docs/screenshots/card-menu.jpg" alt="Nabídka po podržení OK na plakátu"><br>Nabídka po podržení OK na plakátu</td>
+<td width="50%"><img src="docs/screenshots/detail.jpg" alt="Detail filmu Mulholland Drive s podobnými filmy"><br>Detail filmu</td>
+<td width="50%"><img src="docs/screenshots/actors.jpg" alt="Záložka Herci v detailu filmu"><br>Herci</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/search.jpg" alt="Výsledky hledání"><br>Hledání</td>
+<td width="50%"><img src="docs/screenshots/card-menu.jpg" alt="Nabídka po podržení OK na plakátu"><br>Nabídka po podržení OK na plakátu</td>
 </tr>
 </table>
 
