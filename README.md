@@ -10,7 +10,7 @@ Aplikace s KVIFF.TV nijak nesouvisí a nepoužívá jeho logo. Používá stejn�
 - Katalog: Domů, Filmy, Kolekce, Děti, Videa. Řádky i mřížky se načítají postupně.
 - Detail filmu s popisem, délkou, věkovou hranicí a podobnými filmy.
 - Seznam „Chci vidět“: film si uložíte v detailu a najdete ho na domovské obrazovce. Seznam je uložený jen v televizi.
-- Hledání.
+- Hledání. Filmy jsou ve výsledcích před ostatními videi, protože ukázka nebo záznam z festivalu se často jmenuje stejně jako film. U ostatních videí je v detailu napsáno „Video“.
 - Přehrávání DASH (H.264) s hardwarovým dekodérem a adaptivní kvalitou do 1080p. Filmy z předplatného jdou přes Widevine.
 - Řádek „Rozkoukané“: aplikace si pamatuje, kde jste skončili.
 - Přetáčení šipkami vlevo/vpravo. Při podržení se krok zvětšuje z 10 s na 30 s a pak na 60 s.
