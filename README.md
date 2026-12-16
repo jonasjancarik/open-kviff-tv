@@ -77,6 +77,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 Release se podepisuje debug klíčem, dokud v kořeni neleží `keystore.properties` s klíči `storeFile`, `storePassword`, `keyAlias` a `keyPassword`.
 
+Ikonu a banner pro spouštěč kreslí `tools/make_icons.py` (potřebuje Pillow) přímo do `app/src/main/res`.
+
 Hotové APK jsou ve [vydáních na GitHubu](https://github.com/jonasjancarik/open-kviff-tv/releases). Android přijme aktualizaci jen podepsanou stejným klíčem jako nainstalovaná aplikace, takže aplikaci sestavenou vlastním klíčem aktualizujte vlastními sestaveními. Nové vydání potřebuje vyšší `versionName` (a `versionCode`) v `app/build.gradle.kts` a jako přílohu jeden soubor `.apk`.
 
 ## Jak funguje rozhraní KVIFF.TV
