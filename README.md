@@ -41,7 +41,7 @@ Na Philips TPM171E (displej 50 Hz):
 - Podržená šipka doleva nebo doprava běží kolem 49 snímků/s, pomalých snímků je 8–43 %. Podržená šipka dolů má 33–42 % pomalých snímků, nahoru 27–43 %.
 - Přehrávání běží přes OMX.MTK.VIDEO.DECODER.AVC s Widevine L1.
 
-Vzhled podle oficiální aplikace něco stojí. Proti předchozí jednodušší verzi (horní lišta, bez velkého obrazu a bannerů) stouply pomalé snímky při procházení z 26 % na 39 %. Bannery a velký obraz za to nemůžou: zkušební verze, která je kreslila jako běžné řádky karet, měla 37 %, a to je v mezích rozptylu mezi jednotlivými běhy (25–41 %). Skutečná příčina se zvlášť neměřila. Nejpravděpodobněji jde o rozvržení: řádky teď zabírají celou výšku obrazovky místo místa pod horní lištou, takže je naráz vidět víc plakátů. Úspory při kreslení (pod velkým obrazem se nekreslí barva pozadí, bannery mají poloviční rozlišení) snížily podíl ze 43 % na 39 %, i to je ale v mezích rozptylu.
+Vzhled podle oficiální aplikace něco stojí. Proti předchozí jednodušší verzi (horní lišta, bez velkého obrazu a bannerů; naposledy v commitu [f454d1d](https://github.com/jonasjancarik/open-kviff-tv/tree/f454d1d)) stouply pomalé snímky při procházení z 26 % na 39 %. Bannery a velký obraz za to nemůžou: zkušební verze, která je kreslila jako běžné řádky karet, měla 37 %, a to je v mezích rozptylu mezi jednotlivými běhy (25–41 %). Skutečná příčina se zvlášť neměřila. Nejpravděpodobněji jde o rozvržení: řádky teď zabírají celou výšku obrazovky místo místa pod horní lištou, takže je naráz vidět víc plakátů. Úspory při kreslení (pod velkým obrazem se nekreslí barva pozadí, bannery mají poloviční rozlišení) snížily podíl ze 43 % na 39 %, i to je ale v mezích rozptylu.
 
 ## Srovnání s oficiální aplikací
 
