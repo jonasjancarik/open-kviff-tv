@@ -46,7 +46,7 @@ open class GridActivity : ComponentActivity() {
         grid = findViewById(R.id.grid)
         loading = findViewById(R.id.loading)
         status = findViewById(R.id.status)
-        adapter = CardAdapter(onNearEnd = { loadNext() }) { openTile(this, it) }
+        adapter = CardAdapter(onNearEnd = { loadNext() }, bottomDp = GRID_ROW_GAP) { openTile(this, it) }
         grid.layoutManager = AlignedGridLayoutManager(this, 4, 0)
         grid.adapter = adapter
         grid.setHasFixedSize(true)
@@ -119,6 +119,17 @@ class SearchActivity : GridActivity() {
         findViewById<TextView>(R.id.title).text = "Hledat"
         query = findViewById(R.id.query)
         query.visibility = View.VISIBLE
+        // While typing, the keyboard covers the lower half: dropping the heading lets the first
+        // line of results show whole, titles included.
+        val heading = findViewById<TextView>(R.id.title)
+        query.setOnFocusChangeListener { _, has -> heading.visibility = if (has) View.GONE else View.VISIBLE }
+        // The text field keeps the down arrow to itself, so move to the results by hand.
+        query.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN && adapter.itemCount > 0) {
+                (grid.getChildAt(0) ?: grid).requestFocus()
+                true
+            } else false
+        }
         query.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

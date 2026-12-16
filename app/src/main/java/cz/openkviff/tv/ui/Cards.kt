@@ -43,6 +43,9 @@ const val CARD_RING = 2.5f
 /** Space between two posters. */
 const val CARD_GAP = 15
 
+/** Space between lines of a grid, under each card's title. */
+const val GRID_ROW_GAP = 22
+
 fun openTile(ctx: Context, tile: Tile) {
     val cls = if (tile.type == TileType.TAG) GridActivity::class.java else DetailActivity::class.java
     ctx.startActivity(tile.putInto(Intent(ctx, cls)))
@@ -59,7 +62,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
     var tile: Tile? = null
 
     companion object {
-        fun create(ctx: Context, wDp: Int = CARD_W, hDp: Int = CARD_IMG_H, gapDp: Int = CARD_GAP): CardHolder {
+        fun create(ctx: Context, wDp: Int = CARD_W, hDp: Int = CARD_IMG_H, gapDp: Int = CARD_GAP, bottomDp: Int = 0): CardHolder {
             val ring = ctx.dp(CARD_RING)
             val imgW = ctx.dp(wDp)
             val imgH = ctx.dp(hDp)
@@ -70,6 +73,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
                 isClickable = true
                 layoutParams = RecyclerView.LayoutParams(boxW, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = ctx.dp(gapDp) - 2 * ring
+                    bottomMargin = ctx.dp(bottomDp)
                 }
             }
             val box = FrameLayout(ctx).apply {
@@ -202,14 +206,20 @@ abstract class TileAdapter<VH : RecyclerView.ViewHolder>(private val onNearEnd: 
 
 class CardAdapter(
     onNearEnd: (() -> Unit)? = null,
+    /** Space under each card's title; grids need it, rows have their own. */
+    private val bottomDp: Int = 0,
     private val onClick: (Tile) -> Unit,
 ) : TileAdapter<CardHolder>(onNearEnd) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CardHolder =
-        CardHolder.create(parent.context).also { h ->
+        CardHolder.create(parent.context, bottomDp = bottomDp).also { h ->
             h.root.setOnClickListener { h.tile?.let(onClick) }
         }
 
     override fun onBindViewHolder(holder: CardHolder, position: Int) {
+        // Rows and the grid share one pool of cards, so the gap is set on every bind.
+        val lp = holder.root.layoutParams as ViewGroup.MarginLayoutParams
+        val gap = holder.root.context.dp(bottomDp)
+        if (lp.bottomMargin != gap) { lp.bottomMargin = gap; holder.root.layoutParams = lp }
         holder.bind(items[position])
         nearEnd(holder, position)
     }
@@ -345,7 +355,7 @@ class RowsAdapter(
                 loadMore(r) { old, added -> if (holder.row === r) holder.adapter.appended(old, added) }
             }
         }
-        holder.adapter = if (banners) BannerAdapter(more, onPlay) else CardAdapter(more, onClick)
+        holder.adapter = if (banners) BannerAdapter(more, onPlay) else CardAdapter(more, onClick = onClick)
         list.adapter = holder.adapter
         return holder
     }

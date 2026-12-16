@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
 
         gridAdapter = CardAdapter(onNearEnd = {
             gridRow?.let { r -> loadMoreTiles(r) { old, added -> if (gridRow === r) gridAdapter.appended(old, added) } }
-        }) { openTile(this, it) }
+        }, bottomDp = GRID_ROW_GAP) { openTile(this, it) }
         gridView.layoutManager = AlignedGridLayoutManager(this, 4, 0)
         gridView.adapter = gridAdapter
         gridView.setHasFixedSize(true)

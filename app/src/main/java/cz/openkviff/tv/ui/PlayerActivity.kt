@@ -74,6 +74,10 @@ class PlayerActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         seekInfo = findViewById(R.id.seekInfo)
         playerView.setControllerShowTimeoutMs(3500)
+        // The progress bar's own left/right step is a twentieth of the film (about five minutes);
+        // 10 s matches the arrows outside the controls.
+        playerView.findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)
+            ?.setKeyTimeIncrement(10_000)
         playerView.subtitleView?.apply {
             setStyle(CaptionStyleCompat(Color.WHITE, 0x99000000.toInt(), Color.TRANSPARENT,
                 CaptionStyleCompat.EDGE_TYPE_NONE, Color.BLACK, null))
@@ -346,10 +350,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun seekBy(p: ExoPlayer, event: KeyEvent, direction: Int) {
-        // Holding the button accelerates: 10 s, then 30 s, then 60 s steps.
+        // Holding the button accelerates, but only after a while: 10 s steps for about the
+        // first two seconds, then 30 s, and 60 s after about five seconds.
         val step = when {
-            event.repeatCount > 15 -> 60_000L
-            event.repeatCount > 4 -> 30_000L
+            event.repeatCount > 60 -> 60_000L
+            event.repeatCount > 25 -> 30_000L
             else -> 10_000L
         }
         val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE

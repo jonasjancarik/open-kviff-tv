@@ -31,6 +31,7 @@ class AccountActivity : ComponentActivity() {
     private lateinit var code: TextView
     private lateinit var qr: ImageView
     private lateinit var primary: Button
+    private lateinit var secondary: Button
     private var pairing: Job? = null
     private var invite: Auth.Invite? = null
 
@@ -42,18 +43,23 @@ class AccountActivity : ComponentActivity() {
         code = findViewById(R.id.code)
         qr = findViewById(R.id.qr)
         primary = findViewById(R.id.primary)
+        secondary = findViewById(R.id.secondary)
         render()
     }
 
     private fun render() {
         code.visibility = View.GONE
         qr.visibility = View.GONE
+        secondary.visibility = View.GONE
         if (auth.signedIn) {
             heading.text = "Jste přihlášeni"
             body.text = listOfNotNull(auth.name, auth.email).joinToString("\n").ifBlank { "Účet KVIFF.TV" } +
                 "\n\nFilmy z vašeho předplatného můžete přehrávat."
-            primary.text = "Odhlásit se"
-            primary.setOnClickListener {
+            primary.text = "Hotovo"
+            primary.setOnClickListener { finish() }
+            secondary.text = "Odhlásit se"
+            secondary.visibility = View.VISIBLE
+            secondary.setOnClickListener {
                 // The lists now belong to the account, so they leave the TV with it.
                 auth.signOut(); (application as App).want.clear(); (application as App).watch.clear(); render()
             }
@@ -92,7 +98,6 @@ class AccountActivity : ComponentActivity() {
                         if (done) {
                             invite = null
                             render()
-                            body.text = body.text.toString() + "\n\nMůžete se vrátit a pustit si film."
                             return@launch
                         }
                     }

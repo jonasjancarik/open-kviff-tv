@@ -8,12 +8,12 @@ Aplikace s KVIFF.TV nijak nesouvisí a nepoužívá jeho logo. Používá stejn�
 
 - Vzhled podle oficiální aplikace: menu s ikonami po levé straně, velký obraz s tlačítkem Přehrát nahoře na domovské obrazovce, řádky plakátů, široké bannery mezi řádky a detail filmu jako panel uprostřed obrazovky.
 - Katalog: Domů, Filmy, Kolekce, Děti, Videa. Řádky i mřížky se načítají postupně.
-- Detail filmu s popisem, délkou, věkovou hranicí a podobnými filmy.
+- Detail filmu s popisem, žánrem, rokem, délkou a věkovou hranicí. Pod ním jsou záložky „Podobné“ (výběr redakce, jinak filmy se stejnými štítky) a „Bonusy“ (trailer a doprovodná videa).
 - Seznam „Chci vidět“: film si uložíte v detailu a najdete ho na domovské obrazovce. Po přihlášení je to stejný seznam jako na kviff.tv a v oficiálních aplikacích, bez přihlášení se ukládá jen v televizi.
 - Hledání. Filmy jsou ve výsledcích před ostatními videi, protože ukázka nebo záznam z festivalu se často jmenuje stejně jako film. U ostatních videí je v detailu napsáno „Video“.
 - Přehrávání DASH (H.264) s hardwarovým dekodérem a adaptivní kvalitou do 1080p. Filmy z předplatného jdou přes Widevine.
 - Řádek „Rozkoukané“: aplikace si pamatuje, kde jste skončili. Po přihlášení se pozice ukládá do účtu, takže film můžete dokoukat i na webu nebo v telefonu a naopak.
-- Přetáčení šipkami vlevo/vpravo. Při podržení se krok zvětšuje z 10 s na 30 s a pak na 60 s.
+- Přetáčení šipkami vlevo/vpravo. Při podržení se krok po zhruba dvou sekundách zvětší na 30 s a po pěti na 60 s. Posuvník v ovládání skáče po 10 s.
 - Titulky. Aplikace si pamatuje poslední volbu.
 - Přihlášení kódem: Účet → Získat přihlašovací kód, pak kód zadáte na https://kviff.tv/pair.
 
@@ -86,6 +86,7 @@ Staré API `kviff.tv/api/*`, které používal Kodi doplněk, už neexistuje. We
 | Obsah kolekce | Algolia, index `videos_created_desc`, filtr `tagPaths` |
 | Adresa streamu | callable `getSourceUrl` (`platform: "TV"`, DASH + Widevine) |
 | Přihlášení | dokument v kolekci `invites` (Firestore), po spárování `signInWithCustomToken` |
+| Detail filmu | dokument `videos/<id>` (Firestore, stačí API klíč): `year`, `sublabel` (žánr), `pgRating`, délka v `profiles`, propojená videa v `linkedVideos` (`TRAILER`, `RECOMMENDED`, `BONUS`) |
 | Chci vidět a Rozkoukané | čtení dokumentu `users/<tivioUserId>` (ID je v tokenu), pole `favorites` a `watchHistory`; zápis přes callable `updateFavorites` a `addWatchPosition` |
 
 Seznamy v účtu jsou rozdělené podle profilů. Aplikace používá jediný profil účtu; když jich má účet víc, zobrazí položky všech profilů a nové ukládá bez profilu. Při prvním přihlášení nahraje do účtu i to, co si televize pamatovala z doby bez přihlášení. Po odhlášení oba seznamy z televize smaže.
