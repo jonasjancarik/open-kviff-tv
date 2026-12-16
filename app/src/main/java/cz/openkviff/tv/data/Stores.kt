@@ -57,6 +57,46 @@ class WatchStore(context: Context) {
     }
 }
 
+/** Local "Chci vidět" list: films saved for later, newest first. */
+class WantStore(context: Context) {
+    private val prefs = context.getSharedPreferences("want", Context.MODE_PRIVATE)
+    private var cache: MutableList<JSONObject>? = null
+
+    private fun load(): MutableList<JSONObject> {
+        cache?.let { return it }
+        val arr = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrElse { JSONArray() }
+        return MutableList(arr.length()) { arr.getJSONObject(it) }.also { cache = it }
+    }
+
+    fun contains(id: String) = load().any { it.optString("id") == id }
+
+    /** Adds or removes the film; returns whether it is now on the list. */
+    fun toggle(tile: Tile): Boolean {
+        val list = load()
+        val had = list.removeAll { it.optString("id") == tile.id }
+        if (!had) list.add(0, JSONObject()
+            .put("id", tile.id).put("title", tile.title).put("subtitle", tile.subtitle ?: "")
+            .put("image", tile.image ?: "").put("backdrop", tile.backdrop ?: "")
+            .put("description", tile.description ?: "").put("dur", tile.durationMs))
+        while (list.size > 60) list.removeAt(list.size - 1)
+        prefs.edit().putString("items", JSONArray(list).toString()).apply()
+        return !had
+    }
+
+    fun tiles(): List<Tile> = load().map {
+        Tile(
+            id = it.optString("id"),
+            type = TileType.VIDEO,
+            title = it.optString("title"),
+            subtitle = it.optString("subtitle").ifBlank { null },
+            description = it.optString("description").ifBlank { null },
+            image = it.optString("image").ifBlank { null },
+            backdrop = it.optString("backdrop").ifBlank { null },
+            durationMs = it.optLong("dur"),
+        )
+    }
+}
+
 /** Raw screen responses on disk, so the app can draw the last catalog instantly at start. */
 class ScreenCache(context: Context) {
     private val dir = File(context.cacheDir, "screens").apply { mkdirs() }

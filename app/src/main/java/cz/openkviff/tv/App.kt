@@ -14,6 +14,7 @@ import coil3.request.bitmapConfig
 import cz.openkviff.tv.api.Auth
 import cz.openkviff.tv.api.Http
 import cz.openkviff.tv.data.ScreenCache
+import cz.openkviff.tv.data.WantStore
 import cz.openkviff.tv.data.WatchStore
 import kotlinx.coroutines.asCoroutineDispatcher
 import okio.Path.Companion.toOkioPath
@@ -22,6 +23,7 @@ import java.util.concurrent.Executors
 class App : Application(), SingletonImageLoader.Factory {
     lateinit var auth: Auth private set
     lateinit var watch: WatchStore private set
+    lateinit var want: WantStore private set
     lateinit var screens: ScreenCache private set
 
     override fun onCreate() {
@@ -30,6 +32,7 @@ class App : Application(), SingletonImageLoader.Factory {
         Http.init(cacheDir)
         auth = Auth(this)
         watch = WatchStore(this)
+        want = WantStore(this)
         screens = ScreenCache(this)
     }
 

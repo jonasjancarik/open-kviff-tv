@@ -41,12 +41,16 @@ data class Tile(
     }
 }
 
+/** How a catalog row is drawn: a row of cards, the large picture at the top, or wide banners. */
+enum class RowKind { ROW, HERO, BANNERS }
+
 class Row(
     val id: String,
     val title: String,
     val tiles: MutableList<Tile>,
     /** Parameters for the next page of tiles, or null when the row is complete. */
     var next: JSONObject?,
+    val kind: RowKind = RowKind.ROW,
 ) {
     @Volatile var loading = false
 }

@@ -63,11 +63,17 @@ object Tivio {
             if (tiles.isEmpty()) continue
             var title = r.opt("name").localized().orEmpty()
             if (title.isBlank() || title.equals("Banner", ignoreCase = true)) title = "Doporučujeme"
+            val kind = when {
+                r.optString("rowComponent") == "BANNER" -> RowKind.HERO
+                r.optString("itemComponent") == "HERO_BANNER" -> RowKind.BANNERS
+                else -> RowKind.ROW
+            }
             rows += Row(
                 id = r.optString("rowId").ifBlank { r.optString("path") },
                 title = title,
                 tiles = tiles.toMutableList(),
                 next = tilesObj.optJSONObject("nextPageParams"),
+                kind = kind,
             )
         }
         return rows
@@ -181,7 +187,7 @@ object Tivio {
         )
     }
 
-    class Extra(val description: String?, val ageRating: String?, val backdrop: String?)
+    class Extra(val description: String?, val ageRating: String?, val backdrop: String?, val tagPaths: List<String>)
 
     /** Extra details for the detail screen. */
     suspend fun videoExtra(id: String): Extra? {
@@ -195,7 +201,21 @@ object Tivio {
             description = h.opt("description").localized()?.let(::stripHtml),
             ageRating = h.optString("pgRating").takeIf { it.isNotBlank() && it != "null" },
             backdrop = asset(h.optJSONObject("assets"), "video_detail"),
+            tagPaths = h.optJSONArray("tagPaths")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
         )
+    }
+
+    /** Films that share the most tags (genre, country, director, collections) with this one. */
+    suspend fun similar(id: String, tagPaths: List<String>, count: Int = 8): List<Tile> {
+        val tags = tagPaths.filter { it.startsWith(ORG_PATH) }.take(25)
+        if (tags.isEmpty()) return emptyList()
+        val anyTag = tags.joinToString(" OR ") { "tagPaths:\"$it\"<score=1>" }
+        val body = JSONObject()
+            .put("query", "")
+            .put("filters", "($anyTag) AND $VISIBLE")
+            .put("sumOrFiltersScores", true)
+            .put("hitsPerPage", count + 1)
+        return hitsPage(algolia("videos", body), 0).items.filter { it.id != id }.take(count)
     }
 
     // ---- Playback --------------------------------------------------------------------------
