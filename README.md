@@ -96,3 +96,7 @@ Kód rozhraní je v `app/src/main/java/cz/openkviff/tv/api/`.
 ## Co zatím není ověřené
 
 - Přihlášení kódem a přehrání filmu z předplatného (DRM licence) se zatím nezkoušelo se skutečným účtem.
+
+## Licence
+
+Kód je pod licencí MIT (soubor `LICENSE`). Písmo Archivo v `app/src/main/res/font` má vlastní licenci SIL Open Font License 1.1 (`third_party/archivo/OFL.txt`).
