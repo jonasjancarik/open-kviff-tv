@@ -48,23 +48,51 @@ def rounded_triangle(d, cx, cy, r, corner, fill):
 
 
 def mark(size):
-    """The symbol: a white play triangle over a blue one, offset, like two frames of film."""
+    """
+    The symbol: a white play triangle over a blue one, offset down and left like an earlier frame.
+
+    Placed by what is drawn, not by the triangles' geometry: the white triangle (what the eye
+    follows) is centred vertically, and the pair is centred horizontally on its visual weight,
+    nudged a little right as play symbols usually are.
+    """
     S = size * SS
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
     r = S * 0.30
+    corner = S * 0.06
     off = S * 0.07
-    # The triangle's centroid sits right of its bounding box centre; shift so the pair looks centred.
-    cx, cy = S * 0.5 + r * 0.25 - off * 0.3, S * 0.5
-    rounded_triangle(d, cx - off * 0.65, cy + off * 0.5, r, S * 0.06, ACCENT + (255,))
-    rounded_triangle(d, cx + off * 0.35, cy - off * 0.25, r, S * 0.06, (255, 255, 255, 255))
+    white = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    blue = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    rounded_triangle(ImageDraw.Draw(white), S / 2, S / 2, r, corner, (255, 255, 255, 255))
+    rounded_triangle(ImageDraw.Draw(blue), S / 2 - off, S / 2 + off * 0.75, r, corner, ACCENT + (255,))
+    pair = blue.copy()
+    pair.alpha_composite(white)
+    wb = white.split()[-1].getbbox()
+    pb = pair.split()[-1].getbbox()
+    # Horizontal: halfway between the pair's outline centre and its weight centre.
+    mx = mass_x(pair.split()[-1])
+    cx = ((pb[0] + pb[2]) / 2 + mx) / 2
+    dx = S / 2 - cx
+    dy = S / 2 - (wb[1] + wb[3]) / 2
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    img.alpha_composite(pair, (int(round(dx)), int(round(dy))))
     return img
+
+
+def mass_x(alpha):
+    w, h = alpha.size
+    small = alpha.resize((w // 8, h // 8))
+    px = small.load()
+    sx = tot = 0
+    for y in range(small.height):
+        for x in range(small.width):
+            sx += x * px[x, y]
+            tot += px[x, y]
+    return (sx / tot + 0.5) * 8
 
 
 def icon(px):
     S = px * SS
     bg = vgrad(S, S, NAVY_TOP, NAVY).convert("RGBA")
-    bg.alpha_composite(glow((S, S), (S * 0.5, S * 0.42), S * 0.42, ACCENT, 150))
+    bg.alpha_composite(glow((S, S), (S * 0.5, S * 0.47), S * 0.42, ACCENT, 150))
     m = mark(int(px * 0.78))
     bg.alpha_composite(m, (int((S - m.width) / 2), int((S - m.height) / 2)))
     mask = Image.new("L", (S, S), 0)
@@ -75,28 +103,29 @@ def icon(px):
 
 
 def banner(w, h):
+    """Symbol and name as one group, centred on what is drawn (as other apps' banners are)."""
     W, H = w * SS, h * SS
     bg = vgrad(W, H, NAVY_TOP, NAVY).convert("RGBA")
     small = ImageFont.truetype(FONT, int(H * 0.12))
     big = ImageFont.truetype(FONT, int(H * 0.215))
-    d = ImageDraw.Draw(bg)
-    tw = max(d.textlength("OPEN", font=small), d.textlength("KVIFF", font=big))
-    mw = int(H * 0.74)
-    gap = -H * 0.03
-    x0 = (W - (mw + gap + tw)) / 2
-    bg.alpha_composite(glow((W, H), (x0 + mw * 0.5, H * 0.5), H * 0.6, ACCENT, 150))
-    m = mark(mw // SS)
-    bg.alpha_composite(m, (int(x0), int((H - m.height) / 2)))
-    d = ImageDraw.Draw(bg)
-    tx = x0 + mw + gap
-    asc_s = small.getbbox("OPEN")
-    asc_b = big.getbbox("KVIFF")
-    hs = asc_s[3] - asc_s[1]
-    hb = asc_b[3] - asc_b[1]
+    m = mark(int(h * 0.74))
+    mb = m.split()[-1].getbbox()
+    a = small.getbbox("OPEN")
+    b = big.getbbox("KVIFF")
+    hs, hb = a[3] - a[1], b[3] - b[1]
     line_gap = H * 0.06
+    text_w = max(a[2] - a[0], b[2] - b[0])
+    gap = H * 0.10
+    group_w = (mb[2] - mb[0]) + gap + text_w
+    left = (W - group_w) / 2
+    mx = left - mb[0]
+    bg.alpha_composite(glow((W, H), (mx + m.width * 0.5, H * 0.5), H * 0.6, ACCENT, 150))
+    bg.alpha_composite(m, (int(mx), int((H - m.height) / 2)))
+    d = ImageDraw.Draw(bg)
+    tx = left + (mb[2] - mb[0]) + gap
     top = (H - (hs + line_gap + hb)) / 2
-    d.text((tx, top - asc_s[1]), "OPEN", font=small, fill=(193, 196, 201, 255))
-    d.text((tx - H * 0.006, top + hs + line_gap - asc_b[1]), "KVIFF", font=big, fill=(255, 255, 255, 255))
+    d.text((tx - a[0], top - a[1]), "OPEN", font=small, fill=(193, 196, 201, 255))
+    d.text((tx - b[0], top + hs + line_gap - b[1]), "KVIFF", font=big, fill=(255, 255, 255, 255))
     return bg.convert("RGB").resize((w, h), Image.LANCZOS)
 
 
