@@ -293,12 +293,16 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun showSourceError(e: ApiException) {
-        when (e.status) {
-            "UNAUTHENTICATED" -> showError(
+        // Signed out, playback runs through an anonymous account, and the service answers a
+        // subscription film with PERMISSION_DENIED ("not purchased") rather than UNAUTHENTICATED.
+        val needsSignIn = e.status == "UNAUTHENTICATED" ||
+            (e.status == "PERMISSION_DENIED" && !app.auth.signedIn)
+        when {
+            needsSignIn -> showError(
                 "Tento film je jen pro předplatitele.\nPřihlaste se svým účtem KVIFF.TV.",
                 "Přihlásit se",
             ) { startActivity(Intent(this, AccountActivity::class.java)); finish() }
-            "PERMISSION_DENIED", "FAILED_PRECONDITION", "NOT_FOUND" -> showError(
+            e.status in setOf("PERMISSION_DENIED", "FAILED_PRECONDITION", "NOT_FOUND") -> showError(
                 "Tento titul teď nemůžete přehrát. Možná není součástí vašeho předplatného nebo už není v nabídce.\n(${e.message})",
                 null, null,
             )

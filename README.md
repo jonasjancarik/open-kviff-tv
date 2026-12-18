@@ -120,9 +120,9 @@ Staré API `kviff.tv/api/*`, které používal Kodi doplněk, už neexistuje. We
 
 Seznamy v účtu jsou rozdělené podle profilů. Aplikace používá profil vybraný na obrazovce Účet, dokud ho nikdo nevybere, tak první profil účtu. Při prvním přihlášení nahraje do účtu i to, co si televize pamatovala z doby bez přihlášení. Po odhlášení oba seznamy z televize smaže.
 
-Katalog, hledání a videa zdarma fungují bez přihlášení. U filmů z předplatného vrací `getSourceUrl` bez přihlášení `UNAUTHENTICATED`, takže aplikace nabídne přihlášení.
+Katalog, hledání a videa zdarma fungují bez přihlášení. Bez přihlášení se přehrává přes anonymní účet, jaký si zakládá i web. U filmů z předplatného pak `getSourceUrl` vrací `PERMISSION_DENIED` (film není zaplacený), bez jakéhokoli účtu `UNAUTHENTICATED`. V obou případech aplikace nabídne přihlášení.
 
-Kdyby se ID obrazovek změnila, aplikace si nové přečte z HTML stránky `kviff.tv/screens/<sekce>`.
+ID obrazovek jsou zapsaná v `MainActivity.kt`. Kdyby přestala platit, aplikace je zkusí najít v HTML stránky `kviff.tv/screens/<sekce>`, nový web z prosince 2026 je tam ale už neuvádí. Při změně je proto potřeba nová ID do kódu zapsat ručně.
 
 Kód rozhraní je v `app/src/main/java/cz/openkviff/tv/api/`.
 
