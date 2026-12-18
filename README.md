@@ -122,6 +122,8 @@ Seznamy v účtu jsou rozdělené podle profilů. Aplikace používá profil vyb
 
 Katalog, hledání a videa zdarma fungují bez přihlášení. Bez přihlášení se přehrává přes anonymní účet, jaký si zakládá i web. U filmů z předplatného pak `getSourceUrl` vrací `PERMISSION_DENIED` (film není zaplacený), bez jakéhokoli účtu `UNAUTHENTICATED`. V obou případech aplikace nabídne přihlášení.
 
+Některé filmy (třeba Fjord) v předplatném nejsou a dají se jen půjčit. V záznamu filmu (`videos/<id>`, pole `monetizations`) mají ceny půjčení a jen skryté „Partnerské předplatné“, ne měsíční ani roční. Aplikace u nich v detailu ukáže cenu a při přehrání vysvětlí, že film je potřeba půjčit na kviff.tv. V aplikaci se platit nedá.
+
 ID obrazovek jsou zapsaná v `MainActivity.kt`. Kdyby přestala platit, aplikace je zkusí najít v HTML stránky `kviff.tv/screens/<sekce>`, nový web z prosince 2026 je tam ale už neuvádí. Při změně je proto potřeba nová ID do kódu zapsat ručně.
 
 Kód rozhraní je v `app/src/main/java/cz/openkviff/tv/api/`.

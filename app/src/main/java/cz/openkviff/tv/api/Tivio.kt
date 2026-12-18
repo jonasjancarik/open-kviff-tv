@@ -3,7 +3,11 @@ package cz.openkviff.tv.api
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * KVIFF.TV runs on the Tivio platform. This talks to the same public endpoints
@@ -255,7 +259,63 @@ object Tivio {
         val bonus: List<String>,
         /** Films carry a ČSFD id; clips and talks don't, and have no cast. */
         val isFilm: Boolean,
+        val access: Access,
     )
+
+    /** One way to rent or buy a film on kviff.tv; [days] is null for "keep it". */
+    class Rental(val priceCzk: Long, val days: Int?)
+
+    /**
+     * How a film can be watched. Some films are only for rent: besides the rental prices they
+     * carry just a hidden partner subscription, not the monthly or yearly one viewers buy.
+     */
+    class Access(val inSubscription: Boolean, val rentals: List<Rental>) {
+        val rentalOnly get() = !inSubscription && rentals.isNotEmpty()
+    }
+
+    private class Monetization(val type: String, val hidden: Boolean, val days: Int?)
+    private val monetizations = ConcurrentHashMap<String, Monetization>()
+
+    private suspend fun monetization(id: String): Monetization? {
+        monetizations[id]?.let { return it }
+        val resp = Http.request(
+            "https://firestore.googleapis.com/v1/projects/tivio-production/databases/(default)/documents/monetizations/" +
+                URLEncoder.encode(id, "UTF-8") + "?key=$API_KEY"
+        )
+        if (!resp.ok) return null
+        val f = Firestore.decodeFields(resp.json().optJSONObject("fields"))
+        return Monetization(
+            type = f.optString("type"),
+            hidden = f.optBoolean("subscriptionIsHidden"),
+            days = f.optLong("durationDays").toInt().takeIf { it > 0 },
+        ).also { monetizations[id] = it }
+    }
+
+    private suspend fun access(video: JSONObject): Access = coroutineScope {
+        val entries = with(Firestore) { video.optJSONArray("monetizations").objects() }
+        val loaded = entries.map { e ->
+            async { e to runCatching { monetization(e.optString("monetizationRef").substringAfterLast('/')) }.getOrNull() }
+        }.awaitAll()
+        val subscriptions = loaded.filter { it.first.optString("type") == "subscription" }
+        // A record that could not be read counts as a subscription viewers can buy, so a film is
+        // never called rental-only by mistake.
+        val inSubscription = subscriptions.any { (_, m) -> m == null || !m.hidden }
+        val rentals = loaded.filter { it.first.optString("type") == "transaction" }.mapNotNull { (e, m) ->
+            val price = e.optJSONObject("prices")?.optLong("CZK") ?: 0L
+            if (price > 0) Rental(price, m?.days) else null
+        }.sortedBy { it.priceCzk }
+        Access(inSubscription, rentals)
+    }
+
+    /** How this film can be watched; null when its record can't be read. */
+    suspend fun access(id: String): Access? {
+        val resp = Http.request(
+            "https://firestore.googleapis.com/v1/projects/tivio-production/databases/(default)/documents/videos/" +
+                URLEncoder.encode(id, "UTF-8") + "?key=$API_KEY"
+        )
+        if (!resp.ok) return null
+        return access(Firestore.decodeFields(resp.json().optJSONObject("fields")))
+    }
 
     suspend fun videoDetail(id: String): Detail? {
         val resp = Http.request(
@@ -280,6 +340,7 @@ object Tivio {
             bonus = linked.filter { it.first == "TRAILER" }.map { it.second } +
                 linked.filter { it.first == "BONUS" }.map { it.second },
             isFilm = f.optJSONObject("externals")?.opt("csfdId")?.toString().orEmpty().let { it.isNotBlank() && it != "null" },
+            access = access(f),
         )
     }
 

@@ -82,6 +82,18 @@ fun formatDuration(ms: Long): String? {
     return if (h > 0) "${h}h ${m}min" else "${m}min"
 }
 
+/** "129 Kč na 3 dny nebo 229 Kč natrvalo" */
+fun formatRentals(rentals: List<Tivio.Rental>): String = rentals.joinToString(" nebo ") { r ->
+    val d = r.days
+    val term = when {
+        d == null -> "natrvalo"
+        d == 1 -> "na 1 den"
+        d in 2..4 -> "na $d dny"
+        else -> "na $d dní"
+    }
+    "${r.priceCzk} Kč $term"
+}
+
 fun formatClock(ms: Long): String {
     val s = (ms / 1000).toInt()
     val h = s / 3600

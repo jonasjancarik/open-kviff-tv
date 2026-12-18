@@ -69,6 +69,15 @@
                         android:textSize="8sp" />
 
                     <TextView
+                        android:id="@+id/rental"
+                        android:layout_width="410dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/text_dim"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+
+                    <TextView
                         android:id="@+id/description"
                         android:layout_width="410dp"
                         android:layout_height="wrap_content"

@@ -18,6 +18,7 @@ import cz.openkviff.tv.R
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.Tivio
 import cz.openkviff.tv.api.formatDuration
+import cz.openkviff.tv.api.formatRentals
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -120,6 +121,11 @@ class DetailActivity : ComponentActivity() {
             d?.ageRating ?: ageRating,
         )
         findViewById<TextView>(R.id.meta).text = parts.joinToString("  ·  ")
+        val access = d?.access
+        findViewById<TextView>(R.id.rental).apply {
+            visibility = if (access?.rentalOnly == true) View.VISIBLE else View.GONE
+            if (access?.rentalOnly == true) text = "Není v předplatném, jen k půjčení na kviff.tv: ${formatRentals(access.rentals)}"
+        }
     }
 
     private fun loadBackdrop(url: String?) {

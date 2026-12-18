@@ -43,6 +43,7 @@ import cz.openkviff.tv.api.TAG
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.Tivio
 import cz.openkviff.tv.api.formatClock
+import cz.openkviff.tv.api.formatRentals
 import kotlinx.coroutines.launch
 
 @UnstableApi
@@ -293,21 +294,54 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun showSourceError(e: ApiException) {
-        // Signed out, playback runs through an anonymous account, and the service answers a
-        // subscription film with PERMISSION_DENIED ("not purchased") rather than UNAUTHENTICATED.
+        // "User has not purchased given monetized document": the film needs a subscription or a
+        // rental this account doesn't have. Signed out, playback runs through an anonymous
+        // account, so the service answers this way instead of with UNAUTHENTICATED.
+        val notPaid = e.status == "PERMISSION_DENIED" && e.message.orEmpty().contains("purchase", ignoreCase = true)
+        if (notPaid) {
+            loading.visibility = View.VISIBLE
+            lifecycleScope.launch {
+                val access = runCatching { Tivio.access(tile.id) }.getOrNull()
+                showNotPaid(access)
+            }
+            return
+        }
         val needsSignIn = e.status == "UNAUTHENTICATED" ||
             (e.status == "PERMISSION_DENIED" && !app.auth.signedIn)
         when {
-            needsSignIn -> showError(
-                "Tento film je jen pro předplatitele.\nPřihlaste se svým účtem KVIFF.TV.",
-                "Přihlásit se",
-            ) { startActivity(Intent(this, AccountActivity::class.java)); finish() }
+            needsSignIn -> showSignIn("Tento film je jen pro předplatitele.\nPřihlaste se svým účtem KVIFF.TV.")
             e.status in setOf("PERMISSION_DENIED", "FAILED_PRECONDITION", "NOT_FOUND") -> showError(
                 "Tento titul teď nemůžete přehrát. Možná není součástí vašeho předplatného nebo už není v nabídce.\n(${e.message})",
                 null, null,
             )
             else -> showError(e.message ?: "Video se nepodařilo načíst.", "Zkusit znovu") { retry() }
         }
+    }
+
+    private fun showNotPaid(access: Tivio.Access?) {
+        val signedIn = app.auth.signedIn
+        val prices = access?.rentals?.takeIf { it.isNotEmpty() }?.let(::formatRentals)
+        when {
+            access?.rentalOnly == true && signedIn -> showError(
+                "${tile.title} není v předplatném KVIFF.TV, půjčuje se zvlášť: $prices.\n" +
+                    "Půjčit si ho můžete na kviff.tv pod svým účtem, potom ho tady přehrajete.",
+                "Zkusit znovu",
+            ) { retry() }
+            access?.rentalOnly == true -> showSignIn(
+                "${tile.title} není v předplatném KVIFF.TV, půjčuje se zvlášť: $prices.\n" +
+                    "Půjčit si ho můžete na kviff.tv, potom se tady přihlaste stejným účtem.",
+            )
+            !signedIn -> showSignIn("Tento film je jen pro předplatitele.\nPřihlaste se svým účtem KVIFF.TV.")
+            else -> showError(
+                "Tento film je v předplatném KVIFF.TV, které váš účet teď nemá." +
+                    (prices?.let { "\nPůjčit si ho můžete i zvlášť na kviff.tv: $it." } ?: ""),
+                "Zkusit znovu",
+            ) { retry() }
+        }
+    }
+
+    private fun showSignIn(message: String) = showError(message, "Přihlásit se") {
+        startActivity(Intent(this, AccountActivity::class.java)); finish()
     }
 
     private fun showError(message: String, action: String?, onAction: (() -> Unit)?) {
