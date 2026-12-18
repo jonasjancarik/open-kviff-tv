@@ -59,6 +59,9 @@ class HeroHolder(root: LinearLayout, private val title: TextView, private val de
                 layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(HERO_H))
                 setPadding(ctx.dp(CONTENT_START), 0, 0, ctx.dp(100))
                 descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+                // The play button sits 4dp into the padding so its pill lines up with the text;
+                // without this the left edge of its focus ring is cut off.
+                clipToPadding = false
             }
             val title = TextView(ctx).apply {
                 typeface = Fonts.bold
@@ -133,6 +136,7 @@ class BannerHolder(val root: FrameLayout, val image: ImageView, val title: TextV
             val box = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 isDuplicateParentStateEnabled = true
+                clipChildren = false
             }
             val title = TextView(ctx).apply {
                 typeface = Fonts.bold
