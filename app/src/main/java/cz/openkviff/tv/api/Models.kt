@@ -24,6 +24,8 @@ data class Tile(
      * screen rows; it may still be in the subscription, see [Tivio.access].
      */
     val rentable: Boolean = false,
+    /** The subscriptions the film is in, from the same list; see [Tivio.rentalOnlyNow]. */
+    val subscriptionIds: List<String> = emptyList(),
 ) {
     fun putInto(i: Intent): Intent = i
         .putExtra("id", id).putExtra("type", type.name).putExtra("title", title)

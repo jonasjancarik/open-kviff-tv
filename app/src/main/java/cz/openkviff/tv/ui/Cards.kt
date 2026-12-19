@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.SystemClock
 import android.text.TextUtils
@@ -22,6 +23,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil3.asImage
@@ -34,6 +37,9 @@ import cz.openkviff.tv.api.Row
 import cz.openkviff.tv.api.RowKind
 import cz.openkviff.tv.api.Tile
 import cz.openkviff.tv.api.TileType
+import cz.openkviff.tv.api.Tivio
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 const val CARD_W = 200
 const val CARD_IMG_H = 116
@@ -77,8 +83,9 @@ fun playTile(ctx: Context, tile: Tile) {
 
 /** A poster card built in code (cheaper than inflating XML hundreds of times). */
 class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextView, val progress: View,
-                 private val imgW: Int, private val imgH: Int) : RecyclerView.ViewHolder(root) {
+                 private val rental: TextView, private val imgW: Int, private val imgH: Int) : RecyclerView.ViewHolder(root) {
     var tile: Tile? = null
+    private var rentalJob: Job? = null
 
     companion object {
         fun create(ctx: Context, wDp: Int = CARD_W, hDp: Int = CARD_IMG_H, gapDp: Int = CARD_GAP, bottomDp: Int = 0): CardHolder {
@@ -115,6 +122,19 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
             }
             box.addView(progress, FrameLayout.LayoutParams(0, ctx.dp(3), Gravity.BOTTOM or Gravity.START)
                 .apply { setMargins(ring, 0, 0, ring) })
+            // "Jen k půjčení" on films outside the subscription; known only for films from the screen rows.
+            val rental = TextView(ctx).apply {
+                text = "Jen k půjčení".upper()
+                wideText(6f)
+                background = GradientDrawable().apply {
+                    setColor(0xE608111F.toInt())
+                    cornerRadius = ctx.dp(100).toFloat()
+                }
+                setPadding(ctx.dp(7), ctx.dp(4), ctx.dp(7), ctx.dp(4))
+                visibility = View.GONE
+            }
+            box.addView(rental, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START).apply { setMargins(ring + ctx.dp(6), ring + ctx.dp(6), 0, 0) })
             root.addView(box, LinearLayout.LayoutParams(boxW, imgH + 2 * ring))
             val title = TextView(ctx).apply {
                 wideText(8f)
@@ -123,7 +143,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
                 setPadding(0, ctx.dp(8), 0, 0)
             }
             root.addView(title, LinearLayout.LayoutParams(boxW, ViewGroup.LayoutParams.WRAP_CONTENT))
-            return CardHolder(root, image, title, progress, imgW, imgH)
+            return CardHolder(root, image, title, progress, rental, imgW, imgH)
         }
     }
 
@@ -131,6 +151,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
         tile = t
         title.text = t.title
         root.contentDescription = t.title
+        showRental(t)
         if (t.progress > 0f) {
             progress.visibility = View.VISIBLE
             progress.layoutParams.width = (imgW * t.progress).toInt().coerceAtLeast(1)
@@ -152,6 +173,19 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
         } else {
             image.dispose()
             image.setImageDrawable(surface(ctx))
+        }
+    }
+
+    private fun showRental(t: Tile) {
+        rentalJob?.cancel()
+        val now = Tivio.rentalOnlyNow(t)
+        rental.visibility = if (now == true) View.VISIBLE else View.GONE
+        if (now != null) return
+        // The first cards wait for a handful of payment records; later ones know at once.
+        val scope = (root.context as? LifecycleOwner)?.lifecycleScope ?: return
+        rentalJob = scope.launch {
+            val only = Tivio.loadRentalOnly(t)
+            if (tile === t) rental.visibility = if (only) View.VISIBLE else View.GONE
         }
     }
 }

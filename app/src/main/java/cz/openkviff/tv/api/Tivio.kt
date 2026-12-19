@@ -3,6 +3,7 @@ package cz.openkviff.tv.api
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -109,6 +110,7 @@ object Tivio {
         val image = asset(assets, "cover") ?: asset(assets, "tag_landscape_cover")
             ?: asset(assets, "video_detail") ?: data.optString("cover").takeIf { it.startsWith("http") }
         val backdrop = asset(assets, "video_detail") ?: asset(assets, "tag_detail") ?: image
+        val payments = with(Firestore) { data.optJSONArray("monetizations").objects() }
         return Tile(
             id = id,
             type = type,
@@ -118,9 +120,9 @@ object Tivio {
             image = image,
             backdrop = backdrop,
             durationMs = data.optLong("duration"),
-            rentable = data.optJSONArray("monetizations")?.let { m ->
-                (0 until m.length()).any { m.optJSONObject(it)?.optString("type") == "transaction" }
-            } ?: false,
+            rentable = payments.any { it.optString("type") == "transaction" },
+            subscriptionIds = payments.filter { it.optString("type") == "subscription" }
+                .map { it.optString("id") }.filter { it.isNotBlank() },
             tagPath = if (type == TileType.TAG) {
                 o.optString("path").trim('/').ifBlank { "$ORG_PATH/tags/$id" }
             } else null,
@@ -278,13 +280,32 @@ object Tivio {
 
     private class Monetization(val type: String, val hidden: Boolean, val days: Int?)
     private val monetizations = ConcurrentHashMap<String, Monetization>()
+    private val monetizationsLoading = ConcurrentHashMap<String, CompletableDeferred<Monetization?>>()
 
+    /** A payment record, read once per session; cards asking for the same one share a request. */
     private suspend fun monetization(id: String): Monetization? {
         monetizations[id]?.let { return it }
+        val mine = CompletableDeferred<Monetization?>()
+        val other = monetizationsLoading.putIfAbsent(id, mine)
+        if (other != null) return other.await()
+        try {
+            return readMonetization(id).also { mine.complete(it) }
+        } catch (e: Throwable) {
+            mine.complete(null)
+            throw e
+        } finally {
+            monetizationsLoading.remove(id)
+        }
+    }
+
+    private suspend fun readMonetization(id: String): Monetization? {
         val resp = Http.request(
             "https://firestore.googleapis.com/v1/projects/tivio-production/databases/(default)/documents/monetizations/" +
                 URLEncoder.encode(id, "UTF-8") + "?key=$API_KEY"
         )
+        // A record that doesn't exist won't appear later: remember it as an ordinary subscription,
+        // like any record that can't be read.
+        if (resp.code == 404) return Monetization("subscription", hidden = false, days = null).also { monetizations[id] = it }
         if (!resp.ok) return null
         val f = Firestore.decodeFields(resp.json().optJSONObject("fields"))
         return Monetization(
@@ -308,6 +329,28 @@ object Tivio {
             if (price > 0) Rental(price, m?.days) else null
         }.sortedBy { it.priceCzk }
         Access(inSubscription, rentals)
+    }
+
+    /**
+     * Whether a film from the screen rows is only for rent, judged from the payments its tile
+     * lists: it can be rented and is in no subscription viewers can buy. Null until the
+     * subscription records it needs have been read, see [loadRentalOnly].
+     */
+    fun rentalOnlyNow(t: Tile): Boolean? {
+        if (!t.rentable) return false
+        var unknown = false
+        for (id in t.subscriptionIds) {
+            val m = monetizations[id]
+            if (m == null) unknown = true else if (!m.hidden) return false
+        }
+        return if (unknown) null else true
+    }
+
+    /** Reads what [rentalOnlyNow] needs, then answers; false when a record can't be read. */
+    suspend fun loadRentalOnly(t: Tile): Boolean {
+        rentalOnlyNow(t)?.let { return it }
+        coroutineScope { t.subscriptionIds.map { async { runCatching { monetization(it) } } }.awaitAll() }
+        return rentalOnlyNow(t) ?: false
     }
 
     private val accessById = ConcurrentHashMap<String, Access>()
