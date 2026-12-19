@@ -11,6 +11,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import coil3.asImage
 import coil3.dispose
@@ -19,20 +21,57 @@ import coil3.request.crossfade
 import coil3.request.transformations
 import cz.openkviff.tv.R
 import cz.openkviff.tv.api.Tile
+import cz.openkviff.tv.api.Tivio
+import cz.openkviff.tv.api.formatRentals
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Height of the large picture at the top of a screen; the first row starts right below it. */
 const val HERO_H = 357
 
 /** A primary pill button: blue, with a ring when focused. */
-fun Context.playButton(label: String = "Přehrát"): TextView = TextView(this).apply {
-    text = label.upper()
+fun Context.playButton(): TextView = TextView(this).apply {
     wideText(8f)
     background = ContextCompat.getDrawable(context, R.drawable.btn_primary)
-    startIcon(R.drawable.ic_play, 11f)
+    playLabel(true)
     gravity = Gravity.CENTER_VERTICAL
     setPadding(dp(16), dp(10), dp(18), dp(10))
     isFocusable = true
     isClickable = true
+}
+
+/** "Přehrát" with a play icon, or "Podrobnosti" for a film that has to be rented first. */
+private fun TextView.playLabel(play: Boolean) {
+    text = (if (play) "Přehrát" else "Podrobnosti").upper()
+    if (play) startIcon(R.drawable.ic_play, 11f) else setCompoundDrawablesRelative(null, null, null, null)
+}
+
+/**
+ * Finds out whether [tile] is outside the subscription and only for rent. The banners play a
+ * film straight away, so for such a film they say so and open its detail instead. Only films
+ * that list a rental are looked up, once per session each.
+ */
+private class RentalCheck(private val view: View, private val show: (Tivio.Access?) -> Unit) {
+    private var job: Job? = null
+    var access: Tivio.Access? = null
+        private set
+    val rentalOnly get() = access?.rentalOnly == true
+
+    fun start(tile: Tile) {
+        job?.cancel()
+        access = null
+        show(null)
+        if (!tile.rentable) return
+        val scope = (view.context as? LifecycleOwner)?.lifecycleScope ?: return
+        job = scope.launch {
+            access = runCatching { Tivio.access(tile.id) }.getOrNull()
+            show(access)
+        }
+    }
+
+    /** Plays [tile], or opens its detail when it has to be rented first. */
+    fun open(tile: Tile, onPlay: (Tile) -> Unit) =
+        if (rentalOnly) openTile(view.context, tile) else onPlay(tile)
 }
 
 /**
@@ -41,14 +80,21 @@ fun Context.playButton(label: String = "Přehrát"): TextView = TextView(this).a
  * so the text here sits on a plain transparent view.
  */
 class HeroHolder(root: LinearLayout, private val title: TextView, private val desc: TextView,
-                 private val play: TextView) : RecyclerView.ViewHolder(root) {
+                 private val note: TextView, private val play: TextView) : RecyclerView.ViewHolder(root) {
     var tile: Tile? = null
+    private val rental = RentalCheck(root) { a ->
+        val only = a?.rentalOnly == true
+        note.visibility = if (only) View.VISIBLE else View.GONE
+        if (only) note.text = "Není v předplatném. Půjčit si ho můžete na kviff.tv: ${formatRentals(a!!.rentals)}."
+        play.playLabel(!only)
+    }
 
     fun bind(t: Tile) {
         tile = t
         title.text = t.title
         desc.text = t.description.orEmpty()
         desc.visibility = if (t.description.isNullOrBlank()) View.GONE else View.VISIBLE
+        rental.start(t)
     }
 
     companion object {
@@ -77,29 +123,41 @@ class HeroHolder(root: LinearLayout, private val title: TextView, private val de
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
             }
+            val note = rentalNote(ctx, 9.5f)
             val play = ctx.playButton()
             root.addView(title, LinearLayout.LayoutParams(ctx.dp(600), ViewGroup.LayoutParams.WRAP_CONTENT))
             root.addView(desc, LinearLayout.LayoutParams(ctx.dp(440), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(6) })
+            root.addView(note, LinearLayout.LayoutParams(ctx.dp(440), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(6) })
             root.addView(play, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = ctx.dp(10)
                 marginStart = -ctx.dp(4)
             })
-            val holder = HeroHolder(root, title, desc, play)
-            play.setOnClickListener { holder.tile?.let(onPlay) }
+            val holder = HeroHolder(root, title, desc, note, play)
+            play.setOnClickListener { holder.tile?.let { holder.rental.open(it, onPlay) } }
             return holder
         }
     }
 }
 
 /** A wide banner between rows: a film's picture with its title and a play button. */
-class BannerHolder(val root: FrameLayout, val image: ImageView, val title: TextView,
-                   private val w: Int, private val h: Int) : RecyclerView.ViewHolder(root) {
+class BannerHolder(val root: FrameLayout, val image: ImageView, val title: TextView, note: TextView,
+                   pill: TextView, private val w: Int, private val h: Int) : RecyclerView.ViewHolder(root) {
     var tile: Tile? = null
+    private val rental = RentalCheck(root) { a ->
+        val only = a?.rentalOnly == true
+        note.visibility = if (only) View.VISIBLE else View.GONE
+        if (only) note.text = "Není v předplatném, půjčuje se od ${a!!.rentals.first().priceCzk} Kč"
+        pill.playLabel(!only)
+    }
+
+    /** Plays the film, or opens its detail when it has to be rented first. */
+    fun open(onPlay: (Tile) -> Unit) = tile?.let { rental.open(it, onPlay) }
 
     fun bind(t: Tile) {
         tile = t
         title.text = t.title
         root.contentDescription = t.title
+        rental.start(t)
         val ctx = root.context
         val url = t.backdrop ?: t.image
         if (url == null) {
@@ -146,11 +204,16 @@ class BannerHolder(val root: FrameLayout, val image: ImageView, val title: TextV
                 ellipsize = TextUtils.TruncateAt.END
             }
             box.addView(title, LinearLayout.LayoutParams(ctx.dp(420), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val note = rentalNote(ctx, 9f)
+            box.addView(note, LinearLayout.LayoutParams(ctx.dp(420), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(6) })
             val pill = ctx.playButton().apply {
                 isFocusable = false
                 isClickable = false
                 isDuplicateParentStateEnabled = true
+                // A new background resets the padding, so set it again.
+                val (l, t, r, b) = listOf(paddingLeft, paddingTop, paddingRight, paddingBottom)
                 background = ContextCompat.getDrawable(ctx, R.drawable.btn_banner)
+                setPadding(l, t, r, b)
             }
             box.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = ctx.dp(12)
@@ -158,14 +221,14 @@ class BannerHolder(val root: FrameLayout, val image: ImageView, val title: TextV
             })
             root.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = ctx.dp(18) })
-            return BannerHolder(root, image, title, w, h)
+            return BannerHolder(root, image, title, note, pill, w, h)
         }
     }
 }
 
 class BannerAdapter(onNearEnd: (() -> Unit)?, private val onPlay: (Tile) -> Unit) : TileAdapter<BannerHolder>(onNearEnd) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerHolder =
-        BannerHolder.create(parent.context).also { h -> h.root.setOnClickListener { h.tile?.let(onPlay) } }
+        BannerHolder.create(parent.context).also { h -> h.root.setOnClickListener { h.open(onPlay) } }
 
     override fun onBindViewHolder(holder: BannerHolder, position: Int) {
         holder.bind(items[position])
@@ -176,4 +239,15 @@ class BannerAdapter(onNearEnd: (() -> Unit)?, private val onPlay: (Tile) -> Unit
         holder.image.dispose()
         holder.image.setImageDrawable(null)
     }
+}
+
+/** The line that says a film is not in the subscription; hidden until that is known. */
+private fun rentalNote(ctx: Context, sizeSp: Float) = TextView(ctx).apply {
+    typeface = Fonts.bold
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+    setTextColor(ContextCompat.getColor(ctx, R.color.text))
+    setLineSpacing(0f, 1.1f)
+    maxLines = 2
+    ellipsize = TextUtils.TruncateAt.END
+    visibility = View.GONE
 }

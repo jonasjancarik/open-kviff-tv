@@ -118,6 +118,9 @@ object Tivio {
             image = image,
             backdrop = backdrop,
             durationMs = data.optLong("duration"),
+            rentable = data.optJSONArray("monetizations")?.let { m ->
+                (0 until m.length()).any { m.optJSONObject(it)?.optString("type") == "transaction" }
+            } ?: false,
             tagPath = if (type == TileType.TAG) {
                 o.optString("path").trim('/').ifBlank { "$ORG_PATH/tags/$id" }
             } else null,
@@ -307,14 +310,17 @@ object Tivio {
         Access(inSubscription, rentals)
     }
 
-    /** How this film can be watched; null when its record can't be read. */
+    private val accessById = ConcurrentHashMap<String, Access>()
+
+    /** How this film can be watched, remembered for the session; null when its record can't be read. */
     suspend fun access(id: String): Access? {
+        accessById[id]?.let { return it }
         val resp = Http.request(
             "https://firestore.googleapis.com/v1/projects/tivio-production/databases/(default)/documents/videos/" +
                 URLEncoder.encode(id, "UTF-8") + "?key=$API_KEY"
         )
         if (!resp.ok) return null
-        return access(Firestore.decodeFields(resp.json().optJSONObject("fields")))
+        return access(Firestore.decodeFields(resp.json().optJSONObject("fields"))).also { accessById[id] = it }
     }
 
     suspend fun videoDetail(id: String): Detail? {

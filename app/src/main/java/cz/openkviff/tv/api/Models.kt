@@ -19,6 +19,11 @@ data class Tile(
     val tagPath: String? = null,
     /** Set on the "continue watching" row. */
     val progress: Float = 0f,
+    /**
+     * The film can be rented (it lists a one-off payment). Known only for tiles from the
+     * screen rows; it may still be in the subscription, see [Tivio.access].
+     */
+    val rentable: Boolean = false,
 ) {
     fun putInto(i: Intent): Intent = i
         .putExtra("id", id).putExtra("type", type.name).putExtra("title", title)
