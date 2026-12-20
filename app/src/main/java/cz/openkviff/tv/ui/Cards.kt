@@ -83,7 +83,7 @@ fun playTile(ctx: Context, tile: Tile) {
 
 /** A poster card built in code (cheaper than inflating XML hundreds of times). */
 class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextView, val progress: View,
-                 private val rental: TextView, private val imgW: Int, private val imgH: Int) : RecyclerView.ViewHolder(root) {
+                 private val badge: TextView, private val imgW: Int, private val imgH: Int) : RecyclerView.ViewHolder(root) {
     var tile: Tile? = null
     private var rentalJob: Job? = null
 
@@ -122,9 +122,10 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
             }
             box.addView(progress, FrameLayout.LayoutParams(0, ctx.dp(3), Gravity.BOTTOM or Gravity.START)
                 .apply { setMargins(ring, 0, 0, ring) })
-            // "Jen k půjčení" on films outside the subscription; known only for films from the screen rows.
-            val rental = TextView(ctx).apply {
-                text = "Jen k půjčení".upper()
+            // Top-left label: "Video · 6 min" on clips, so they don't pass for the film of the same
+            // name, or "Jen k půjčení" on films outside the subscription. A card is never both:
+            // clips are known only from the search index, rentals only from the screen rows.
+            val badge = TextView(ctx).apply {
                 wideText(6f)
                 background = GradientDrawable().apply {
                     setColor(0xE608111F.toInt())
@@ -133,7 +134,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
                 setPadding(ctx.dp(7), ctx.dp(4), ctx.dp(7), ctx.dp(4))
                 visibility = View.GONE
             }
-            box.addView(rental, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            box.addView(badge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.START).apply { setMargins(ring + ctx.dp(6), ring + ctx.dp(6), 0, 0) })
             root.addView(box, LinearLayout.LayoutParams(boxW, imgH + 2 * ring))
             val title = TextView(ctx).apply {
@@ -143,7 +144,7 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
                 setPadding(0, ctx.dp(8), 0, 0)
             }
             root.addView(title, LinearLayout.LayoutParams(boxW, ViewGroup.LayoutParams.WRAP_CONTENT))
-            return CardHolder(root, image, title, progress, rental, imgW, imgH)
+            return CardHolder(root, image, title, progress, badge, imgW, imgH)
         }
     }
 
@@ -151,7 +152,14 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
         tile = t
         title.text = t.title
         root.contentDescription = t.title
-        showRental(t)
+        if (t.clip) {
+            rentalJob?.cancel()
+            badge.text = clipLabel(t.durationMs).upper()
+            badge.visibility = View.VISIBLE
+        } else {
+            badge.text = "Jen k půjčení".upper()
+            showRental(t)
+        }
         if (t.progress > 0f) {
             progress.visibility = View.VISIBLE
             progress.layoutParams.width = (imgW * t.progress).toInt().coerceAtLeast(1)
@@ -179,16 +187,20 @@ class CardHolder(val root: LinearLayout, val image: ImageView, val title: TextVi
     private fun showRental(t: Tile) {
         rentalJob?.cancel()
         val now = Tivio.rentalOnlyNow(t)
-        rental.visibility = if (now == true) View.VISIBLE else View.GONE
+        badge.visibility = if (now == true) View.VISIBLE else View.GONE
         if (now != null) return
         // The first cards wait for a handful of payment records; later ones know at once.
         val scope = (root.context as? LifecycleOwner)?.lifecycleScope ?: return
         rentalJob = scope.launch {
             val only = Tivio.loadRentalOnly(t)
-            if (tile === t) rental.visibility = if (only) View.VISIBLE else View.GONE
+            if (tile === t) badge.visibility = if (only) View.VISIBLE else View.GONE
         }
     }
 }
+
+/** "Video · 6 min", or just "Video" when the length isn't known. */
+private fun clipLabel(durationMs: Long): String =
+    if (durationMs <= 0) "Video" else "Video · ${((durationMs + 30_000) / 60_000).coerceAtLeast(1)} min"
 
 /** Paints the four corners in the page colour, so a square poster looks rounded.
  *  Four tiny bitmaps shared by every card: drawing them costs almost nothing. */

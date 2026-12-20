@@ -202,6 +202,7 @@ object Tivio {
             backdrop = asset(assets, "video_detail") ?: image,
             durationMs = durationMs,
             subtitle = if (isFilm(h)) null else "Video",
+            clip = !isFilm(h),
         )
     }
 

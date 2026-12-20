@@ -9,6 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+// Entries saved before "clip" was stored: the search index gave clips the subtitle "Video".
+private fun isClip(e: JSONObject) = e.optBoolean("clip", e.optString("subtitle") == "Video")
+
 /** Local "continue watching" list with resume positions. Kept small on purpose. */
 class WatchStore(context: Context) {
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
@@ -55,7 +58,7 @@ class WatchStore(context: Context) {
             list.add(0, JSONObject()
                 .put("id", tile.id).put("title", tile.title).put("subtitle", tile.subtitle ?: "")
                 .put("image", tile.image ?: "").put("backdrop", tile.backdrop ?: "")
-                .put("description", tile.description ?: "")
+                .put("description", tile.description ?: "").put("clip", tile.clip)
                 .put("pos", positionMs).put("dur", durationMs))
         }
         while (list.size > 20) list.removeAt(list.size - 1)
@@ -73,7 +76,7 @@ class WatchStore(context: Context) {
             JSONObject()
                 .put("id", t.id).put("title", t.title).put("subtitle", t.subtitle ?: "")
                 .put("image", t.image ?: "").put("backdrop", t.backdrop ?: "")
-                .put("description", t.description ?: "")
+                .put("description", t.description ?: "").put("clip", t.clip)
                 .put("pos", pos).put("dur", dur)
         }.toMutableList()
         cache = list
@@ -92,6 +95,7 @@ class WatchStore(context: Context) {
             backdrop = it.optString("backdrop").ifBlank { null },
             durationMs = dur,
             progress = if (dur > 0) (it.optLong("pos").toFloat() / dur).coerceIn(0f, 1f) else 0f,
+            clip = isClip(it),
         )
     }
 }
@@ -122,6 +126,7 @@ class WantStore(context: Context) {
         .put("id", tile.id).put("title", tile.title).put("subtitle", tile.subtitle ?: "")
         .put("image", tile.image ?: "").put("backdrop", tile.backdrop ?: "")
         .put("description", tile.description ?: "").put("dur", tile.durationMs)
+        .put("clip", tile.clip)
 
     /** Adds or removes the film; returns whether it is now on the list. */
     fun toggle(tile: Tile): Boolean {
@@ -143,6 +148,7 @@ class WantStore(context: Context) {
             image = it.optString("image").ifBlank { null },
             backdrop = it.optString("backdrop").ifBlank { null },
             durationMs = it.optLong("dur"),
+            clip = isClip(it),
         )
     }
 }

@@ -26,12 +26,17 @@ data class Tile(
     val rentable: Boolean = false,
     /** The subscriptions the film is in, from the same list; see [Tivio.rentalOnlyNow]. */
     val subscriptionIds: List<String> = emptyList(),
+    /**
+     * A festival clip, trailer, talk or ceremony rather than a film. Known only for tiles from
+     * the search index, which marks films with a ČSFD id; screen-row tiles stay false.
+     */
+    val clip: Boolean = false,
 ) {
     fun putInto(i: Intent): Intent = i
         .putExtra("id", id).putExtra("type", type.name).putExtra("title", title)
         .putExtra("subtitle", subtitle).putExtra("description", description)
         .putExtra("image", image).putExtra("backdrop", backdrop)
-        .putExtra("durationMs", durationMs).putExtra("tagPath", tagPath)
+        .putExtra("durationMs", durationMs).putExtra("tagPath", tagPath).putExtra("clip", clip)
 
     companion object {
         fun from(i: Intent): Tile = Tile(
@@ -44,6 +49,7 @@ data class Tile(
             backdrop = i.getStringExtra("backdrop"),
             durationMs = i.getLongExtra("durationMs", 0),
             tagPath = i.getStringExtra("tagPath"),
+            clip = i.getBooleanExtra("clip", false),
         )
     }
 }
