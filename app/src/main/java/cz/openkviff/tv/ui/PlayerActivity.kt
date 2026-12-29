@@ -82,6 +82,8 @@ class PlayerActivity : ComponentActivity() {
         playerView.subtitleView?.apply {
             setStyle(CaptionStyleCompat(Color.WHITE, 0x99000000.toInt(), Color.TRANSPARENT,
                 CaptionStyleCompat.EDGE_TYPE_NONE, Color.BLACK, null))
+            // Some films' subtitle tracks carry their own font size, which comes out a few pixels tall.
+            setApplyEmbeddedFontSizes(false)
             setFractionalTextSize(0.058f)
         }
         startPosition = if (intent.getBooleanExtra("resume", true))
